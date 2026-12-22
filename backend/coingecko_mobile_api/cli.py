@@ -1,3 +1,5 @@
+from typing import override
+
 import httpx
 import typer
 from typer._click import Command as ClickCommand
@@ -13,6 +15,7 @@ from coingecko_mobile_api.shared.logging import configure_logging
 
 
 class QueryDefaultingGroup(TyperGroup):
+    @override
     def resolve_command(self, ctx: ClickContext, args: list[str]) -> tuple[str | None, ClickCommand | None, list[str]]:
         if args and args[0] not in self.commands:
             price_command = self.commands.get("price")
