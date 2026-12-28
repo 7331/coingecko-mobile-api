@@ -262,8 +262,8 @@ def print_coin_profile(detail: MobileCoinDetail) -> None:
     )
     if detail.categories:
         console.print(f"[dim]{', '.join(detail.categories)}[/]")
-    if description := detail.description.get("en", "").strip():
-        first_line = shorten_text(description.splitlines()[0], maximum_length=280)
+    if (description := detail.description.get("en")) and (lines := description.strip().splitlines()):
+        first_line = shorten_text(lines[0], maximum_length=280)
         console.print(f"[dim]{first_line}[/]")
 
 
