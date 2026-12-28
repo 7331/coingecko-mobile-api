@@ -220,9 +220,9 @@ async def run_library_flow(report: FlowReport) -> None:
         "categories": len(categories),
         "news feed": len(feed.data),
         "real-world asset sandisk": int(rwa.id == "sandisk"),
-        "aster pairs": len(exchange.tickers or []),
     }.items():
         report.record_check(name, passed=count > 0, detail=f"{count} found")
+    report.record_check("aster pairs", passed=bool(exchange.tickers), detail=f"on {exchange.name}")
     report.record_check("insights (empty today)", passed=not insights, detail=f"{len(insights)} found")
 
 
