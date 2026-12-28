@@ -13,18 +13,17 @@ lazy from pydantic_core import to_json
 lazy from rich.table import Table
 lazy import uvloop
 
-from coingecko_mobile_api.enums import ChartDays, CoinsOrder, CoinTickersOrder, TickersType, TokenomicsDuration
+from coingecko_mobile_api.enums import ChartDays, CoinsOrder, CoinTickersOrder, TickersType
 lazy from coingecko_mobile_api.client import CoinGeckoClient, open_http_client
 lazy from coingecko_mobile_api.coins.candlestick_chart import CandlestickChart
 lazy from coingecko_mobile_api.coins.service import CoinService
 lazy from coingecko_mobile_api.configuration import CommandLineSettings
-lazy from coingecko_mobile_api.models import Coin, CoinLite, CoinMarketData, FullCoin, MobileCoinDetail
+lazy from coingecko_mobile_api.models import Coin, CoinLite, CoinMarketData, MobileCoinDetail
 
 CURRENCY_SYMBOLS: Final = {"usd": "$", "eur": "€", "gbp": "£", "jpy": "¥", "btc": "₿", "eth": "Ξ"}
 NUMBER_SUFFIXES: Final = ((1_000_000_000_000, "T"), (1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K"))
 LARGEST_COINS_CATEGORY_ID: Final = "300"
 TICKERS_SHOWN: Final = 30
-PAIRS_SHOWN: Final = 30
 UNKNOWN_COIN_EXIT_CODE: Final = 3
 CHART_LABELS: Final = {
     ChartDays.DAYS_1: "24H",
@@ -42,14 +41,13 @@ QueryArgument = Annotated[
 ]
 CurrencyOption = Annotated[str, typer.Option("--vs")]
 PageOption = Annotated[int, typer.Option("--page", min=1)]
-LocaleOption = Annotated[str, typer.Option("--locale")]
 JSONOption = Annotated[bool, typer.Option("--json", help="Print the full model as JSON instead of a table")]
 
 console: Final = Console(highlight=False)
 command_line: Final = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="CoinGecko mobile API client. `cg <query>` prices any coin; `cg --help` lists every endpoint command.",
+    help="CoinGecko mobile API client. `cg <query>` prices any coin; `cg --help` lists the other commands.",
 )
 
 
@@ -193,27 +191,14 @@ def run_coins_command(
     category_id: Annotated[str, typer.Option("--category")] = LARGEST_COINS_CATEGORY_ID,
     page: PageOption = 1,
     per_page: Annotated[int, typer.Option("--per-page", min=1, max=300)] = 25,
-    locale: LocaleOption = "en",
     order: Annotated[CoinsOrder, typer.Option("--order")] = CoinsOrder.MARKET_CAP_DESC,
-    multiple_currencies: Annotated[bool, typer.Option("--multiple-currencies")] = False,
-    full: Annotated[
-        bool, typer.Option("--full", help="Fetch the plain v3 shape instead of the slim mobile shape")
-    ] = False,
     as_json: JSONOption = False,
 ) -> None:
-    async def list_coins(client: CoinGeckoClient) -> list[CoinLite] | list[FullCoin]:
-        list_page = client.fetch_market_coins_full if full else client.fetch_market_coins
-        return await list_page(
-            vs_currency=vs_currency,
-            category_id=category_id,
-            page=page,
-            per_page=per_page,
-            locale=locale,
-            order=order,
-            multiple_currencies=multiple_currencies,
+    coins = run_operation(
+        lambda client: client.fetch_market_coins(
+            vs_currency=vs_currency, category_id=category_id, page=page, per_page=per_page, order=order
         )
-
-    coins = run_operation(list_coins)
+    )
     if as_json:
         print_json(coins)
         return
@@ -241,27 +226,11 @@ def run_coins_command(
 def run_coin_command(
     *,
     query: QueryArgument,
-    localization: Annotated[bool, typer.Option("--localization/--no-localization")] = True,
-    tickers: Annotated[bool, typer.Option("--tickers/--no-tickers")] = False,
-    market_data: Annotated[bool, typer.Option("--market-data/--no-market-data")] = True,
-    community_data: Annotated[bool, typer.Option("--community/--no-community")] = True,
-    developer_data: Annotated[bool, typer.Option("--developer/--no-developer")] = True,
-    sparkline: Annotated[bool, typer.Option("--sparkline/--no-sparkline")] = False,
-    include_categories_details: Annotated[bool, typer.Option("--categories-details/--no-categories-details")] = True,
     as_json: JSONOption = False,
 ) -> None:
     coin, detail = run_coin_operation(
         query,
-        operation=lambda client, coin: client.fetch_coin(
-            coin_id=coin.id,
-            localization=localization,
-            tickers=tickers,
-            market_data=market_data,
-            community_data=community_data,
-            developer_data=developer_data,
-            sparkline=sparkline,
-            include_categories_details=include_categories_details,
-        ),
+        operation=lambda client, coin: client.fetch_coin(coin_id=coin.id, tickers=False),
     )
     if as_json:
         print_json(detail)
@@ -275,8 +244,6 @@ def run_coin_command(
         None if sentiment is None else f"sentiment up {sentiment:.1f}%",
         next((url for url in detail.links.homepage if url), None),
     )
-    if detail.tickers:
-        console.print(f"[dim]{len(detail.tickers)} tickers included; use markets for the table[/]")
 
 
 def print_parts(*parts: str | None) -> None:
@@ -385,21 +352,18 @@ def run_news_command(
     query: QueryArgument,
     page: PageOption = 1,
     per_page: Annotated[int, typer.Option("--per-page", min=1, max=200)] = 10,
-    locale: LocaleOption = "en",
     as_json: JSONOption = False,
 ) -> None:
     coin, articles = run_coin_operation(
         query,
-        operation=lambda client, coin: CoinService(client).fetch_news(
-            coin, page=page, per_page=per_page, locale=locale
-        ),
+        operation=lambda client, coin: CoinService(client).fetch_news(coin, page=page, per_page=per_page),
     )
     if as_json:
         print_json(articles)
         return
     print_guess(coin, query=query)
     if not articles:
-        console.print(f"no news about {coin.id}; [bold]cg news-feed[/] shows the general feed")
+        console.print(f"no news about {coin.id}")
         return
     print_table(
         title=f"News · {coin.id} · page {page}",
@@ -407,107 +371,6 @@ def run_news_command(
         rows=[
             [article.updated_at[:16].replace("T", " "), article.news_site, shorten_text(article.title)]
             for article in articles
-        ],
-    )
-
-
-@command_line.command("insights")
-def run_insights_command(
-    *,
-    api_symbol: Annotated[str, typer.Argument(help="api_symbol, for example bitcoin")],
-    locale: LocaleOption = "en",
-    page: PageOption = 1,
-    per_page: Annotated[int, typer.Option("--per-page", min=1)] = 10,
-    as_json: JSONOption = False,
-) -> None:
-    insights = run_operation(
-        lambda client: client.fetch_coin_insights(api_symbol=api_symbol, locale=locale, page=page, per_page=per_page)
-    )
-    if as_json or not insights:
-        print_json(insights)
-        return
-    console.print(f"[bold]{len(insights)} insights[/]")
-
-
-@command_line.command("allocation")
-def run_allocation_command(*, query: QueryArgument, as_json: JSONOption = False) -> None:
-    coin, allocation = run_coin_operation(
-        query, operation=lambda client, coin: client.fetch_tokenomics_allocation(coin_id=coin.id)
-    )
-    if as_json:
-        print_json({"id": coin.id, "data": allocation})
-        return
-    print_guess(coin, query=query)
-    total_allocated = sum(holder.y for holder in allocation.allocations) or 1.0
-    console.print(
-        f"[bold]{coin.id} allocation[/] · supply {format_number(allocation.total_supply)} · "
-        f"unlocked {format_number(allocation.total_unlocked_amount)} · "
-        f"locked {format_number(allocation.total_locked_amount)} · updated {allocation.last_updated_at}"
-    )
-    print_table(
-        title="Allocations",
-        columns=["Holder", "Amount", "Share"],
-        rows=[
-            [holder.name, f"{holder.y:,.0f}", f"{holder.y / total_allocated * 100:.2f}%"]
-            for holder in allocation.allocations
-        ],
-    )
-
-
-@command_line.command("emissions")
-def run_emissions_command(
-    *, query: QueryArgument, vs_currency: CurrencyOption = "usd", as_json: JSONOption = False
-) -> None:
-    coin, emissions = run_coin_operation(
-        query,
-        operation=lambda client, coin: client.fetch_tokenomics_emissions(coin_id=coin.id, vs_currency=vs_currency),
-    )
-    if as_json:
-        print_json(emissions)
-        return
-    print_guess(coin, query=query)
-    for series in emissions:
-        if series.data:
-            latest = series.data[-1]
-            latest_time = datetime.fromtimestamp(latest.timestamp_unix_milliseconds / 1000, tz=UTC)
-            console.print(
-                f"[bold]{series.name}[/] · {len(series.data)} points · latest {latest_time:%Y-%m-%d %H:%M}: "
-                f"supply {format_number(latest.supply_amount)}, "
-                f"value {format_money(latest.value_in_currency, currency=vs_currency)}"
-            )
-
-
-@command_line.command("financials")
-def run_financials_command(
-    *,
-    query: QueryArgument,
-    duration: Annotated[TokenomicsDuration, typer.Option("--duration")] = TokenomicsDuration.MONTH_1,
-    vs_currency: CurrencyOption = "usd",
-    as_json: JSONOption = False,
-) -> None:
-    coin, financials = run_coin_operation(
-        query,
-        operation=lambda client, coin: client.fetch_tokenomics_financials(
-            coin_id=coin.id, duration=duration, vs_currency=vs_currency
-        ),
-    )
-    if as_json:
-        print_json(financials)
-        return
-    print_guess(coin, query=query)
-    amounts_by_series = {series.name: [point.value_in_currency for point in series.data] for series in financials}
-    print_table(
-        title=f"{coin.id} financials · {duration} · in {vs_currency.upper()}",
-        columns=["Series", "Points", "Latest", "Total", "Average"],
-        rows=[
-            [
-                name,
-                str(len(amounts)),
-                format_money(amounts[-1] if amounts else None, currency=vs_currency),
-                format_money(sum(amounts), currency=vs_currency),
-                format_money(sum(amounts) / len(amounts) if amounts else None, currency=vs_currency),
-            ]
-            for name, amounts in amounts_by_series.items()
         ],
     )
 
@@ -530,11 +393,11 @@ def run_global_command(
         f"volume {format_money(market.total_volume.get('usd'), currency='usd')} "
         f"{format_trend(market.volume_change_percentage_24h_usd)}"
     )
-    largest_shares = sorted(market.market_cap_percentage.items(), key=lambda share: -(share[1] or 0.0))[:5]
+    shares = [(share, symbol) for symbol, share in market.market_cap_percentage.items() if share is not None]
     print_table(
         title="Dominance",
         columns=["Coin", "Share"],
-        rows=[[symbol.upper(), f"{share or 0.0:.2f}%"] for symbol, share in largest_shares],
+        rows=[[symbol.upper(), f"{share:.2f}%"] for share, symbol in sorted(shares, reverse=True)[:5]],
     )
 
 
@@ -543,10 +406,9 @@ def run_search_command(
     *,
     query: Annotated[str, typer.Argument(help="Search text")],
     vs_currency: CurrencyOption = "usd",
-    locale: LocaleOption = "en",
     as_json: JSONOption = False,
 ) -> None:
-    results = run_operation(lambda client: client.search(query=query, vs_currency=vs_currency, locale=locale))
+    results = run_operation(lambda client: client.search(query=query, vs_currency=vs_currency))
     if as_json:
         print_json(results)
         return
@@ -564,146 +426,6 @@ def run_search_command(
             ]
             for coin in results.coins[:15]
         ],
-    )
-
-
-@command_line.command("ticker")
-def run_ticker_command(
-    *,
-    ticker_id: Annotated[int, typer.Argument(help="Numeric ticker id")],
-    total_volume_btc: Annotated[float | None, typer.Option("--total-volume-btc")] = None,
-    as_json: JSONOption = False,
-) -> None:
-    ticker = run_operation(
-        lambda client: client.fetch_ticker_price_data(ticker_id=ticker_id, total_volume_btc=total_volume_btc)
-    )
-    if as_json:
-        print_json(ticker)
-        return
-    centralization = "centralized" if ticker.centralized else "decentralized"
-    volume_share = "-" if ticker.volume_percentage is None else ticker.volume_percentage
-    console.print(f"[bold]{ticker.market_name}[/] · {ticker.market_identifier} · {centralization}")
-    console.print(f"last {ticker.last} · volume {ticker.volume} · updated {ticker.last_updated}")
-    console.print(f"converted last {ticker.converted_last} · volume share {volume_share}%")
-
-
-@command_line.command("rates")
-def run_rates_command(
-    *,
-    currency_filter: Annotated[str | None, typer.Argument(help="Only codes or names containing this text")] = None,
-    as_json: JSONOption = False,
-) -> None:
-    exchange_rates = run_operation(lambda client: client.fetch_exchange_rates())
-    if as_json:
-        print_json({"rates": exchange_rates})
-        return
-    wanted = (currency_filter or "").lower()
-    rows = [
-        [code.upper(), rate.name, rate.unit, f"{rate.value:,.4f}", rate.rate_type]
-        for code, rate in sorted(exchange_rates.items(), key=lambda item: item[1].value)
-        if wanted in code.lower() or wanted in rate.name.lower()
-    ]
-    print_table(
-        title=f"Exchange rates · {len(rows)} of {len(exchange_rates)} · units per 1 BTC",
-        columns=["Code", "Name", "Unit", "Value", "Type"],
-        rows=rows,
-    )
-
-
-@command_line.command("news-feed")
-def run_news_feed_command(
-    *,
-    page: PageOption = 1,
-    locale: LocaleOption = "en",
-    as_json: JSONOption = False,
-) -> None:
-    feed = run_operation(lambda client: client.fetch_news_feed(page=page, locale=locale))
-    if as_json:
-        print_json(feed)
-        return
-    print_table(
-        title=f"News feed · page {page}",
-        columns=["Updated", "Site", "Coins", "Title"],
-        rows=[
-            [
-                f"{datetime.fromtimestamp(article.updated_at, tz=UTC):%Y-%m-%d %H:%M}",
-                article.news_site,
-                ", ".join(coin.crypto_symbol for coin in (article.coins or [])[:3]),
-                shorten_text(article.title),
-            ]
-            for article in feed.data
-        ],
-    )
-
-
-@command_line.command("rwa")
-def run_rwa_command(
-    *,
-    rwa_id: Annotated[str, typer.Argument(help="Real-world asset id from `cg search`, for example sandisk")],
-    as_json: JSONOption = False,
-) -> None:
-    rwa = run_operation(lambda client: client.fetch_rwa(rwa_id=rwa_id))
-    if as_json:
-        print_json(rwa)
-        return
-    console.print(f"[bold]{rwa.name}[/] ({rwa.symbol.upper()}) · {rwa.asset_type} · {rwa.id}")
-
-
-@command_line.command("derivatives")
-def run_derivatives_command(
-    *,
-    exchange_id: Annotated[str, typer.Argument(help="Derivatives exchange id, for example aster or binance_futures")],
-    base: Annotated[str | None, typer.Option("--base", help="Only pairs of this base asset, for example TAC")] = None,
-    as_json: JSONOption = False,
-) -> None:
-    exchange = run_operation(
-        lambda client: client.fetch_derivatives_exchange(exchange_id=exchange_id, include_tickers="unexpired")
-    )
-    pairs = [pair for pair in exchange.tickers or [] if base is None or pair.base.upper() == base.upper()]
-    if as_json:
-        exchange.tickers = pairs
-        print_json(exchange)
-        return
-    pairs.sort(key=lambda pair: -(pair.open_interest_usd or 0.0))
-    print_table(
-        title=f"{exchange.name} · {len(pairs)} pairs (top {PAIRS_SHOWN} by open interest shown)",
-        columns=["Pair", "Coin or RWA id", "Last", "24h", "Funding", "Open interest", "Basis"],
-        rows=[
-            [
-                pair.symbol,
-                pair.coin_id or pair.rwa_id or "-",
-                format_number(pair.last),
-                format_percentage(pair.h24_percentage_change),
-                format_percentage(pair.funding_rate, decimals=3),
-                format_money(pair.open_interest_usd, currency="usd"),
-                format_percentage(pair.index_basis_percentage, decimals=3),
-            ]
-            for pair in pairs[:PAIRS_SHOWN]
-        ],
-    )
-
-
-@command_line.command("categories")
-def run_categories_command(
-    *,
-    contains: Annotated[
-        str | None, typer.Option("--contains", help="Only categories whose id or name contains this text")
-    ] = None,
-    as_json: JSONOption = False,
-) -> None:
-    wanted = (contains or "").lower()
-    categories = [
-        category
-        for category in run_operation(lambda client: client.fetch_coin_categories())
-        if wanted in category.category_id or wanted in category.name.lower()
-    ]
-    if as_json:
-        print_json(categories)
-        return
-    print_table(
-        title=f"Categories · {len(categories)} shown",
-        columns=["Category id", "Name"],
-        rows=[[category.category_id, category.name] for category in categories[:80]],
     )
 
 

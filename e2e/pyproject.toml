@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "End-to-end flows of coingecko-mobile-api against the live CoinGecko mobile API"
 requires-python = ">=3.15,<3.16"
 dependencies = [
+    "coingecko-mobile-api",
     "pydantic-core>=2.50.5",
+    "uvloop>=0.23.0",
 ]
 
 [dependency-groups]
@@ -16,6 +18,9 @@ dev = [
 [tool.uv]
 package = false
 exclude-newer = "7 days"
+
+[tool.uv.sources]
+coingecko-mobile-api = { path = "../backend", editable = true }
 
 [tool.ruff]
 line-length = 120
