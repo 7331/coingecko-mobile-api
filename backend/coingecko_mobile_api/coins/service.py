@@ -103,7 +103,9 @@ class CoinService:
 
     def select_own_articles(self, articles: list[NewsArticle], *, coin: Coin, feed: NewsFeed) -> list[NewsArticle]:
         """Keeps an article when the feed tags it with the coin, or when its title names the coin."""
-        tagged_urls = {article.url for article in feed.data if any(tag.id == coin.id for tag in article.coins or [])}
+        tagged_urls = {
+            article.url for article in feed.data if article.coins and any(tag.id == coin.id for tag in article.coins)
+        }
         return [
             article for article in articles if article.url in tagged_urls or self.names_coin(article.title, coin=coin)
         ]
