@@ -12,19 +12,25 @@ repos:
         always_run: true
       - id: backend-format
         name: ruff format --check (backend)
-        entry: uv run --directory backend ruff format --check coingecko_mobile_api
+        entry: uv run --directory backend ruff format --check coingecko_mobile_api tests
         language: system
         pass_filenames: false
         files: ^backend/
       - id: backend-lint
         name: ruff check (backend)
-        entry: uv run --directory backend ruff check coingecko_mobile_api
+        entry: uv run --directory backend ruff check coingecko_mobile_api tests
         language: system
         pass_filenames: false
         files: ^backend/
       - id: backend-types
         name: ty check (backend)
-        entry: uv run --directory backend ty check coingecko_mobile_api
+        entry: uv run --directory backend ty check coingecko_mobile_api tests
+        language: system
+        pass_filenames: false
+        files: ^backend/
+      - id: backend-tests
+        name: unittest (backend)
+        entry: uv run --directory backend python -m unittest discover -s tests -t .
         language: system
         pass_filenames: false
         files: ^backend/
@@ -42,7 +48,8 @@ repos:
         files: ^backend/
       - id: backend-audit
         name: uv audit (backend, known vulnerabilities)
-        entry: uv audit --locked --project backend
+        # Every pillow release has this ImageMath crash, which nothing here calls. It counts again once a fix is out.
+        entry: uv audit --locked --project backend --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
         language: system
         pass_filenames: false
         always_run: true

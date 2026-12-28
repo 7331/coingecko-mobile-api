@@ -2,17 +2,16 @@
 name = "coingecko-mobile-api"
 version = "0.1.0"
 description = "CoinGecko mobile API client: pydantic one-to-one models and a Typer CLI"
-requires-python = ">=3.14,<3.16"
+requires-python = ">=3.15,<3.16"
 dependencies = [
     "httpx>=0.28.0",
     "matplotlib>=3.11.2",
     "pydantic>=2.14.0",
+    "pydantic-core>=2.50.5",
     "pydantic-settings>=2.15.0",
     "rich>=15.0.0",
-    "stamina>=25.1.0",
-    "structlog>=26.1.0",
     "typer>=0.27.3",
-    "uvloop>=0.22.0",
+    "uvloop>=0.23.0",
 ]
 
 [project.scripts]
@@ -22,9 +21,9 @@ coingecko = "coingecko_mobile_api.cli:run_command_line"
 [dependency-groups]
 dev = [
     "deptry>=0.25.1",
-    "import-linter>=2.15",
-    "ruff>=0.17.3",
-    "ty==0.0.94",
+    "import-linter>=2.17",
+    "ruff>=0.17.6",
+    "ty==1.3.0",
 ]
 
 [build-system]
@@ -41,7 +40,7 @@ module-root = ""
 
 [tool.ruff]
 line-length = 120
-target-version = "py314"
+target-version = "py315"
 
 [tool.ruff.lint]
 select = ["ALL"]
@@ -76,40 +75,39 @@ extend-immutable-calls = ["typer.Option", "typer.Argument"]
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "typing.cast".msg = "A cast stops the checker. Fix the type, or parse the value at the boundary."
 "typing.Any".msg = "No Any. Use a precise type, pydantic's JsonValue for JSON, or a model."
+"typing.TYPE_CHECKING".msg = "No if TYPE_CHECKING blocks: fix the module boundaries and use real runtime imports."
 "os.environ".msg = "Environment variables are read only by pydantic-settings in a configuration.py."
 "os.getenv".msg = "Environment variables are read only by pydantic-settings in a configuration.py."
-"dataclasses".msg = "Value objects are frozen pydantic models, not dataclasses."
-"typing.NamedTuple".msg = "Grouped values are frozen pydantic models, not NamedTuple bundles."
-"collections.namedtuple".msg = "Grouped values are frozen pydantic models, not namedtuple bundles."
+"dataclasses".msg = "Value objects are pydantic models, not dataclasses."
+"typing.NamedTuple".msg = "Grouped values are pydantic models, not NamedTuple bundles."
+"collections.namedtuple".msg = "Grouped values are pydantic models, not namedtuple bundles."
 "requests".msg = "httpx is the one HTTP client."
 "aiohttp".msg = "httpx is the one HTTP client."
 "asyncio.gather".msg = "Use asyncio.TaskGroup: gather does not cancel siblings when one raises."
 "asyncio.wait_for".msg = "Use `async with asyncio.timeout(seconds):`."
 "functools.wraps".msg = "No hand-made decorators: write the wrapped behaviour as a plain call."
 "functools.update_wrapper".msg = "No hand-made decorators: write the wrapped behaviour as a plain call."
-"structlog.get_logger".msg = "Use coingecko_mobile_api.shared.logging.get_logger."
-"structlog.stdlib.get_logger".msg = "Use coingecko_mobile_api.shared.logging.get_logger."
-"logging.getLogger".msg = "Use coingecko_mobile_api.shared.logging.get_logger."
-"structlog.contextvars.bind_contextvars".msg = "Log values travel as LogEvent fields."
-"structlog.contextvars.bound_contextvars".msg = "Log values travel as LogEvent fields."
-"json".msg = "JSON goes through pydantic (model_validate_json, model_dump_json, TypeAdapter); raw JSON with no model uses orjson."
+"json".msg = "JSON goes through pydantic (model_validate_json, model_dump_json, pydantic_core)."
+"orjson".msg = "No orjson (PYSEC-2026-4403 to 4406): use pydantic or pydantic_core."
 "asyncio.run".msg = "Start the event loop with uvloop.run(main())."
+"asyncio.Runner".msg = "Start the event loop with uvloop.run(main())."
+"asyncio.new_event_loop".msg = "Start the event loop with uvloop.run(main())."
 "asyncio.set_event_loop_policy".msg = "Event-loop policies are deprecated since 3.14; start the loop with uvloop.run(main())."
 "uvloop.install".msg = "Event-loop policies are deprecated since 3.14; start the loop with uvloop.run(main())."
 "asyncio.to_thread".msg = "Run blocking work on its own named executor, not the default one."
+"unittest.mock.patch".msg = "Hand a fake in through a constructor keyword; nothing is patched."
+"respx".msg = "Fake an HTTP API with httpx.MockTransport."
+"pytest_httpx".msg = "Fake an HTTP API with httpx.MockTransport."
 
 [tool.ruff.lint.per-file-ignores]
-"coingecko_mobile_api/shared/logging.py" = ["TID251"]
-"__init__.py" = ["F401"]
-"coingecko_mobile_api/**/cli.py" = ["PLR0917", "FBT001", "FBT002"]
-"coingecko_mobile_api/cli.py" = ["PLR0917", "FBT001", "FBT002"]
+"tests/*" = ["PT009", "PT027", "S603"]
 
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
 
 [tool.ty.environment]
-python-version = "3.14"
+python-version = "3.15"
 
 [tool.ty.analysis]
 respect-type-ignore-comments = false
@@ -118,38 +116,51 @@ respect-type-ignore-comments = false
 possibly-unresolved-reference = "error"
 possibly-missing-attribute = "error"
 possibly-missing-import = "error"
-unused-ignore-comment = "warn"
+missing-type-argument = "error"
+redundant-condition-strict = "error"
+blanket-ignore-comment = "error"
+disjoint-cast = "error"
+missing-override-decorator = "error"
+unused-ignore-comment = "error"
 
 [tool.deptry]
 exclude = [".venv"]
 
-[tool.deptry.per_rule_ignores]
-DEP002 = ["uvloop"]
-
 [tool.importlinter]
-root_packages = ["coingecko_mobile_api"]
+root_package = "coingecko_mobile_api"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Entry points, the domain and infrastructure form layers"
+name = "Commands use the coin and market folders, which use the client"
 type = "layers"
 containers = ["coingecko_mobile_api"]
 layers = [
     "cli",
-    "coingecko",
-    "infrastructure.coingecko_api",
-    "shared | configuration",
+    "coins | market",
+    "command",
+    "configuration",
+    "client",
+    "models",
+    "enums",
 ]
-broken_contract_guidance = """
-A module imported one that sits above it in `layers`. Move the shared code down, or call the higher
-module's service from an entry point instead."""
 
 [[tool.importlinter.contracts]]
-name = "Only the domain resolves coins; raw endpoint commands in the CLI read the client directly"
+name = "The library works without the command line"
 type = "forbidden"
-source_modules = ["coingecko_mobile_api.cli"]
-forbidden_modules = ["coingecko_mobile_api.infrastructure.coingecko_api.client"]
-allow_indirect_imports = "true"
-broken_contract_guidance = """
-The top-level CLI module holds only the Typer app and the default price command. Endpoint commands
-live in coingecko_mobile_api.coingecko.cli, which may use the client directly."""
+source_modules = [
+    "coingecko_mobile_api.client",
+    "coingecko_mobile_api.enums",
+    "coingecko_mobile_api.models",
+    "coingecko_mobile_api.coins.candlestick_chart",
+    "coingecko_mobile_api.coins.lookup_service",
+    "coingecko_mobile_api.coins.models",
+    "coingecko_mobile_api.coins.service",
+]
+forbidden_modules = [
+    "pydantic_settings",
+    "rich",
+    "typer",
+    "uvloop",
+    "coingecko_mobile_api.command",
+    "coingecko_mobile_api.configuration",
+]

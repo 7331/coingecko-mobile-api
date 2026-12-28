@@ -3,23 +3,29 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 type CurrencyMap = dict[str, float | None]
 
 
-class Base(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+class CoinGeckoModel(BaseModel):
+    model_config = ConfigDict(validate_by_name=True, extra="ignore")
 
 
-class ImageLinks(Base):
+class Coin(CoinGeckoModel):
+    id: str
+    symbol: str
+    name: str
+
+
+class ImageLinks(CoinGeckoModel):
     thumb: str
     small: str
     large: str
 
 
-class CurrencyTriple(Base):
+class CurrencyTriple(CoinGeckoModel):
     btc: float | None = None
     eth: float | None = None
     usd: float | None = None
 
 
-class CoinLiteMarketData(Base):
+class CoinLiteMarketData(CoinGeckoModel):
     current_price: CurrencyMap
     market_cap: CurrencyMap
     total_volume: CurrencyMap
@@ -38,7 +44,7 @@ class CoinLiteMarketData(Base):
     market_cap_rank_with_rehypothecated: int
 
 
-class CoinLite(Base):
+class CoinLite(CoinGeckoModel):
     id: str
     web_slug: str
     symbol: str
@@ -48,8 +54,8 @@ class CoinLite(Base):
     localization: dict[str, str]
 
 
-class FullCoin(Base):
-    asset_platform_id: str | None = None
+class FullCoin(CoinGeckoModel):
+    asset_platform_id: int | None = None
     contract_address: str
     description: dict[str, str]
     id: str
@@ -62,22 +68,18 @@ class FullCoin(Base):
     symbol: str
 
 
-class Sparkline(Base):
-    price: list[float]
-
-
-class RoiData(Base):
+class ROIData(CoinGeckoModel):
     times: float
     percentage: float
     currency: str
 
 
-class CoinMarketData(Base):
+class CoinMarketData(CoinGeckoModel):
     current_price: CurrencyMap
     total_value_locked: CurrencyMap | float | None = None
     mcap_to_tvl_ratio: float | None = None
     fdv_to_tvl_ratio: float | None = None
-    roi: RoiData | None = None
+    roi: ROIData | None = None
     ath: CurrencyMap
     ath_change_percentage: CurrencyMap
     ath_date: dict[str, str]
@@ -119,13 +121,13 @@ class CoinMarketData(Base):
     outstanding_supply: float | None = None
     outstanding_token_value: CurrencyMap | float | None = None
     last_updated: str | None = None
-    sparkline_1h: Sparkline | None = None
-    sparkline_7d: Sparkline | None = None
+    sparkline_1h: dict[str, list[float]] | None = None
+    sparkline_7d: dict[str, list[float]] | None = None
 
 
-class FullCoinMarketData(Base):
+class FullCoinMarketData(CoinGeckoModel):
     current_price: CurrencyMap
-    roi: RoiData | None = None
+    roi: ROIData | None = None
     ath: CurrencyMap
     ath_change_percentage: CurrencyMap
     ath_date: dict[str, str]
@@ -154,12 +156,12 @@ class FullCoinMarketData(Base):
     market_cap_rank_with_rehypothecated: int | None = None
 
 
-class CoinLinksRepos(Base):
+class CoinLinksRepos(CoinGeckoModel):
     github: list[str]
     bitbucket: list[str]
 
 
-class CoinLinks(Base):
+class CoinLinks(CoinGeckoModel):
     homepage: list[str]
     whitepaper: str | None = None
     blockchain_site: list[str]
@@ -175,7 +177,7 @@ class CoinLinks(Base):
     repos_url: CoinLinksRepos
 
 
-class CommunityData(Base):
+class CommunityData(CoinGeckoModel):
     facebook_likes: int | None = None
     reddit_average_posts_48h: float | None = None
     reddit_average_comments_48h: float | None = None
@@ -184,12 +186,12 @@ class CommunityData(Base):
     telegram_channel_user_count: int | None = None
 
 
-class CodeAdditionsDeletions4Weeks(Base):
+class CodeAdditionsDeletions4Weeks(CoinGeckoModel):
     additions: int | None = None
     deletions: int | None = None
 
 
-class DeveloperData(Base):
+class DeveloperData(CoinGeckoModel):
     forks: int | None = None
     stars: int | None = None
     subscribers: int | None = None
@@ -202,7 +204,7 @@ class DeveloperData(Base):
     last_4_weeks_commit_activity_series: list[int] = []
 
 
-class IcoData(Base):
+class ICOData(CoinGeckoModel):
     ico_start_date: str | None = None
     ico_end_date: str | None = None
     short_desc: str | None = None
@@ -229,14 +231,14 @@ class IcoData(Base):
     whitelist_end_date: str | None = None
 
 
-class TickerMarket(Base):
+class TickerMarket(CoinGeckoModel):
     name: str
     identifier: str
     has_trading_incentive: bool | None = None
     logo: str | None = None
 
 
-class Ticker(Base):
+class Ticker(CoinGeckoModel):
     base: str
     target: str
     market: TickerMarket
@@ -259,18 +261,18 @@ class Ticker(Base):
     trust_rank: int | None = None
 
 
-class CoinCategoryDetail(Base):
+class CoinCategoryDetail(CoinGeckoModel):
     id: str
     name: str
 
 
-class DetailPlatform(Base):
+class DetailPlatform(CoinGeckoModel):
     decimal_place: int | None = None
     contract_address: str | None = None
     logo: str | None = None
 
 
-class MobileCoinDetail(Base):
+class MobileCoinDetail(CoinGeckoModel):
     id: str
     symbol: str
     name: str
@@ -304,7 +306,7 @@ class MobileCoinDetail(Base):
     market_data: CoinMarketData | None = None
     community_data: CommunityData | None = None
     developer_data: DeveloperData | None = None
-    ico_data: IcoData | None = None
+    ico_data: ICOData | None = None
     status_updates: list[JsonValue]
     last_updated: str | None = None
     tickers: list[Ticker] | None = None
@@ -312,12 +314,12 @@ class MobileCoinDetail(Base):
     total_treasury_holdings: float | None = None
 
 
-class FearAndGreedIndex(Base):
+class FearAndGreedIndex(CoinGeckoModel):
     value: int
     sentiment: str
 
 
-class GlobalMarketData(Base):
+class GlobalMarketData(CoinGeckoModel):
     active_cryptocurrencies: int
     upcoming_icos: int
     ongoing_icos: int
@@ -332,18 +334,14 @@ class GlobalMarketData(Base):
     updated_at: int
 
 
-class GlobalResponse(Base):
-    data: GlobalMarketData
-
-
-class SearchCoinData(Base):
+class SearchCoinData(CoinGeckoModel):
     price: float | None = None
     price_btc: float | None = None
     price_change_percentage_24h: float | None = None
     coin_id: int | None = None
 
 
-class SearchCoin(Base):
+class SearchCoin(CoinGeckoModel):
     thumb: str
     name: str
     symbol: str
@@ -352,106 +350,71 @@ class SearchCoin(Base):
     data: SearchCoinData
 
 
-class SearchRwaData(Base):
+class SearchRWAData(CoinGeckoModel):
     benchmark_price: float | None = None
     spot_price: float | None = None
     price_change_percentage_24h: float | None = None
 
 
-class SearchRwa(Base):
+class SearchRWA(CoinGeckoModel):
     thumb: str
     name: str
     symbol: str
     market_cap_rank: int | None = None
     id: str
-    data: SearchRwaData
+    data: SearchRWAData
 
 
-class NftContractSearchData(Base):
+class NFTContractSearchData(CoinGeckoModel):
     native_currency_symbol: str | None = None
     floor_price_in_native_currency: str | None = None
     floor_price_24h_percentage_change: str | None = None
 
 
-class NftContractSearchResult(Base):
+class NFTContractSearchResult(CoinGeckoModel):
     thumb: str
     name: str
     symbol: str
     id: str
-    data: NftContractSearchData
+    data: NFTContractSearchData
 
 
-class SearchMarket(Base):
+class SearchMarket(CoinGeckoModel):
     thumb: str
     name: str
     id: str
     market_type: str
 
 
-class SearchCategory(Base):
+class SearchCategory(CoinGeckoModel):
     name: str
     id: int
     slug: str
     top_3_coins_images: list[str]
 
 
-class MobileSearchResults(Base):
+class MobileSearchResults(CoinGeckoModel):
     coins: list[SearchCoin]
-    rwas: list[SearchRwa]
-    nft_contracts: list[NftContractSearchResult] = Field(alias="nftContracts")
+    rwas: list[SearchRWA]
+    nft_contracts: list[NFTContractSearchResult] = Field(alias="nftContracts")
     markets: list[SearchMarket]
     categories: list[SearchCategory]
 
 
-class ChartPoint(Base):
-    timestamp_unix_milliseconds: int
-    value: float
-
-    @classmethod
-    def from_wire_pair(cls, wire_pair: list[float]) -> ChartPoint:
-        timestamp_milliseconds, value = wire_pair
-        return cls(timestamp_unix_milliseconds=round(timestamp_milliseconds), value=value)
-
-
-class OhlcPoint(Base):
+class Candle(CoinGeckoModel):
     timestamp_unix_milliseconds: int
     open_price: float
     high_price: float
     low_price: float
     close_price: float
 
-    @classmethod
-    def from_wire_row(cls, wire_row: list[float]) -> OhlcPoint:
-        timestamp_milliseconds, open_price, high_price, low_price, close_price = wire_row
-        return cls(
-            timestamp_unix_milliseconds=round(timestamp_milliseconds),
-            open_price=open_price,
-            high_price=high_price,
-            low_price=low_price,
-            close_price=close_price,
-        )
 
-
-class MarketChartSeries(Base):
-    prices: list[ChartPoint]
-    market_caps: list[ChartPoint]
-    total_volumes: list[ChartPoint]
-
-    @classmethod
-    def model_validate_wire(cls, wire: dict[str, list[list[float]]]) -> MarketChartSeries:
-        return cls(
-            prices=[ChartPoint.from_wire_pair(wire_pair) for wire_pair in wire["prices"]],
-            market_caps=[ChartPoint.from_wire_pair(wire_pair) for wire_pair in wire["market_caps"]],
-            total_volumes=[ChartPoint.from_wire_pair(wire_pair) for wire_pair in wire["total_volumes"]],
-        )
-
-
-class TokenomicsSlice(Base):
+class TokenomicsSlice(CoinGeckoModel):
     name: str
     y: float
 
 
-class TokenomicsAllocation(Base):
+class TokenomicsAllocation(CoinGeckoModel):
     total_supply: float
     total_unlocked_amount: float
     total_locked_amount: float
@@ -460,63 +423,28 @@ class TokenomicsAllocation(Base):
     allocations: list[TokenomicsSlice]
 
 
-class TokenomicsAllocationResponse(Base):
-    id: str
-    data: TokenomicsAllocation
-
-
-class EmissionsPoint(Base):
+class EmissionsPoint(CoinGeckoModel):
     timestamp_unix_milliseconds: int
     supply_amount: float
     value_in_currency: float
 
-    @classmethod
-    def from_wire_triple(cls, wire_triple: list[float]) -> EmissionsPoint:
-        timestamp_milliseconds, supply_amount, value_in_currency = wire_triple
-        return cls(
-            timestamp_unix_milliseconds=round(timestamp_milliseconds),
-            supply_amount=supply_amount,
-            value_in_currency=value_in_currency,
-        )
 
-
-class TokenomicsEmissionsSeries(Base):
+class TokenomicsEmissionsSeries(CoinGeckoModel):
     name: str
     data: list[EmissionsPoint]
 
-    @classmethod
-    def model_validate_wire(cls, wire: dict[str, object]) -> TokenomicsEmissionsSeries:
-        name = wire["name"]
-        raw_data = wire["data"]
-        if not isinstance(name, str) or not isinstance(raw_data, list):
-            raise TypeError("tokenomics emissions series expects name and data")
-        return cls(name=name, data=[EmissionsPoint.from_wire_triple(wire_triple) for wire_triple in raw_data])
 
-
-class FinancialsPoint(Base):
+class FinancialsPoint(CoinGeckoModel):
     timestamp_unix_milliseconds: int
     value_in_currency: float
 
-    @classmethod
-    def from_wire_pair(cls, wire_pair: list[float]) -> FinancialsPoint:
-        timestamp_milliseconds, value_in_currency = wire_pair
-        return cls(timestamp_unix_milliseconds=round(timestamp_milliseconds), value_in_currency=value_in_currency)
 
-
-class TokenomicsFinancialsSeries(Base):
+class TokenomicsFinancialsSeries(CoinGeckoModel):
     name: str
     data: list[FinancialsPoint]
 
-    @classmethod
-    def model_validate_wire(cls, wire: dict[str, object]) -> TokenomicsFinancialsSeries:
-        name = wire["name"]
-        raw_data = wire["data"]
-        if not isinstance(name, str) or not isinstance(raw_data, list):
-            raise TypeError("tokenomics financials series expects name and data")
-        return cls(name=name, data=[FinancialsPoint.from_wire_pair(wire_pair) for wire_pair in raw_data])
 
-
-class TickerPriceData(Base):
+class TickerPriceData(CoinGeckoModel):
     id: int
     converted_last: dict[str, str]
     bid_ask_spread: float | None = None
@@ -534,29 +462,19 @@ class TickerPriceData(Base):
     centralized: bool
 
 
-class CoinTickers(Base):
+class CoinTickers(CoinGeckoModel):
     name: str
     tickers: list[Ticker]
 
 
-class ExchangeRate(Base):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
-
+class ExchangeRate(CoinGeckoModel):
     name: str
     unit: str
     value: float
     rate_type: str = Field(alias="type")
 
 
-class ExchangeRates(Base):
-    rates: dict[str, ExchangeRate]
-
-
-class CoinInsight(Base):
-    model_config = ConfigDict(extra="allow")
-
-
-class NewsArticle(Base):
+class NewsArticle(CoinGeckoModel):
     title: str
     authors: str
     thumb_1x: str | None = None
@@ -567,14 +485,14 @@ class NewsArticle(Base):
     crawled_at: str
 
 
-class NewsFeedCoin(Base):
+class NewsFeedCoin(CoinGeckoModel):
     id: str
     crypto_symbol: str
     image: str
     price_change_percentage_24h: str | None = None
 
 
-class NewsFeedArticle(Base):
+class NewsFeedArticle(CoinGeckoModel):
     id: int
     title: str
     description: str
@@ -585,54 +503,22 @@ class NewsFeedArticle(Base):
     created_at: int
     updated_at: int
     news_site: str
-    thumb_2x: str
+    thumb_2x: str | None = None
     coins: list[NewsFeedCoin] | None = None
 
 
-class NewsFeed(Base):
+class NewsFeed(CoinGeckoModel):
     data: list[NewsFeedArticle]
     count: int
     page: int
 
 
-class CoinCategory(Base):
+class CoinCategory(CoinGeckoModel):
     category_id: str
     name: str
 
 
-class CoinMarket(Base):
-    id: str
-    symbol: str
-    name: str
-    image: str | None = None
-    current_price: float | None = None
-    market_cap: float | None = None
-    market_cap_rank: int | None = None
-    fully_diluted_valuation: float | None = None
-    total_volume: float | None = None
-    high_24h: float | None = None
-    low_24h: float | None = None
-    price_change_24h: float | None = None
-    price_change_percentage_24h: float | None = None
-    market_cap_change_24h: float | None = None
-    market_cap_change_percentage_24h: float | None = None
-    circulating_supply: float | None = None
-    total_supply: float | None = None
-    max_supply: float | None = None
-    ath: float | None = None
-    ath_change_percentage: float | None = None
-    ath_date: str | None = None
-    atl: float | None = None
-    atl_change_percentage: float | None = None
-    atl_date: str | None = None
-    roi: RoiData | None = None
-    last_updated: str | None = None
-    price_change_percentage_1h_in_currency: float | None = None
-    price_change_percentage_24h_in_currency: float | None = None
-    price_change_percentage_7d_in_currency: float | None = None
-
-
-class Rwa(Base):
+class RWA(CoinGeckoModel):
     id: str
     symbol: str
     name: str
@@ -642,7 +528,7 @@ class Rwa(Base):
     last_updated: str | None = None
 
 
-class DerivativesTicker(Base):
+class DerivativesTicker(CoinGeckoModel):
     symbol: str
     base: str
     target: str
@@ -662,11 +548,11 @@ class DerivativesTicker(Base):
     converted_volume: dict[str, str | None]
     converted_last: dict[str, str | None]
     last_traded: int | None = None
-    expired_at: JsonValue = None
+    expired_at: int | None = None
     base_image: dict[str, str | None]
 
 
-class DerivativesExchange(Base):
+class DerivativesExchange(CoinGeckoModel):
     name: str
     open_interest_btc: float | None = None
     trade_volume_24h_btc: str | None = None

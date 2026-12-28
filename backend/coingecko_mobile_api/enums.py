@@ -22,10 +22,6 @@ class TickersType(StrEnum):
     PERPETUALS = "perpetuals"
 
 
-class DerivativesTickersScope(StrEnum):
-    UNEXPIRED = "unexpired"
-
-
 class TokenomicsDuration(StrEnum):
     MONTH_1 = "m1"
     MONTH_3 = "m3"
@@ -33,6 +29,12 @@ class TokenomicsDuration(StrEnum):
     YEAR_1 = "y1"
 
 
-class MarketChartInterval(StrEnum):
-    HOURLY = "hourly"
-    DAILY = "daily"
+class ChartDays(StrEnum):
+    DAYS_1 = "1"
+    DAYS_7 = "7"
+    DAYS_14 = "14"
+    DAYS_30 = "30"
+    DAYS_90 = "90"
+    DAYS_180 = "180"
+    DAYS_365 = "365"
+    MAXIMUM = "max"
