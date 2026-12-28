@@ -16,11 +16,8 @@ uv run cg chart sol --days 7       # candlestick PNG, -o to choose the path
 uv run cg markets btc              # top exchanges
 uv run cg global                   # total market cap, fear & greed, dominance
 uv run cg news btc --per-page 5        # only news tagged to the coin
-uv run cg news-feed                    # the general feed with each article's coins
 uv run cg markets tac --type perpetuals # every perp venue of a coin
-uv run cg derivatives aster --base TAC # a venue's perps: funding, open interest, basis
-uv run cg rwa sandisk                  # a tokenized stock or ETF
-uv run cg --help                   # every endpoint command
+uv run cg --help                   # all eight commands
 ```
 
 ## Use as a library
@@ -43,7 +40,8 @@ A failed request raises `httpx.HTTPError` and is not sent again: your applicatio
 
 - `client.py` has one method per endpoint, and `models.py` one Pydantic model per reply, with the API's own field names.
 - `coins/` finds a coin, sums up its price, picks out its own news and draws its candlestick chart.
-- `cli.py` holds every `cg` command.
+- `cli.py` holds the eight `cg` commands. The other endpoints (tokenomics, rates, categories, real-world assets,
+  derivatives) are library methods only.
 - `e2e/` runs the built `cg` against the live API.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md).

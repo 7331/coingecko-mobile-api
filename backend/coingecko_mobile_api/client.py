@@ -22,7 +22,6 @@ from coingecko_mobile_api.models import (
     EmissionsPoint,
     ExchangeRate,
     FinancialsPoint,
-    FullCoin,
     GlobalMarketData,
     MobileCoinDetail,
     MobileSearchResults,
@@ -87,29 +86,6 @@ class CoinGeckoClient:
             mobile_optimised=True,
         )
         return TypeAdapter(list[CoinLite]).validate_json(reply)
-
-    async def fetch_market_coins_full(
-        self,
-        *,
-        vs_currency: str,
-        category_id: str,
-        page: int = 1,
-        per_page: int = 50,
-        locale: str = "en",
-        order: CoinsOrder = CoinsOrder.MARKET_CAP_DESC,
-        multiple_currencies: bool = False,
-    ) -> list[FullCoin]:
-        reply = await self.fetch_reply(
-            "/api/v3/coins_lite",
-            vs_currency=vs_currency,
-            category_id=category_id,
-            page=page,
-            per_page=per_page,
-            locale=locale,
-            order=order,
-            multiple_currencies=multiple_currencies,
-        )
-        return TypeAdapter(list[FullCoin]).validate_json(reply)
 
     async def fetch_global_market_data(self, *, vs_currency: str | None = None) -> GlobalMarketData:
         reply = await self.fetch_reply("/api/v3/global", vs_currency=vs_currency)

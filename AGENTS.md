@@ -13,8 +13,8 @@ differs from `7331/python-backend-template`.
 - The API is the contract. Every method in `coingecko_mobile_api/client.py` maps to one
   mobile-API endpoint and every model in `models.py` maps to one wire shape with the **exact
   wire field names** (`by_alias=True` round-trips; `rate_type` aliases the wire's `type`). Two exceptions: a reply that
-  only wraps one value (`global`, `exchange_rates`, `tokenomics/allocation`) is unwrapped by the client and wrapped again
-  by `--json`, and `coins/markets` keeps only the `Coin` fields, because the lookup reads nothing else. Fields the
+  only wraps one value (`global`, `exchange_rates`, `tokenomics/allocation`) is unwrapped by the client (`cg global
+  --json` wraps it again), and `coins/markets` keeps only the `Coin` fields, because the lookup reads nothing else. Fields the
   request flags drop (`tickers=false`) are optional and `None`; fields observed `null` on tail coins
   (`CurrencyMap` values) are typed nullable. No invented fields: `/api/v3/coin_insights` returned
   `[]` for every coin and locale tried on 2026-11-09, so its items stay plain JSON
@@ -43,7 +43,7 @@ differs from `7331/python-backend-template`.
   title. Comparing the two lists is not enough: the feed is a selection, not every article, and it
   lags the coin endpoint by minutes (measured 2026-11-14). A coin named after a common word still
   collects stray headlines, as CoinGecko's own tags do (`could`, `4`).
-  `cg news <coin>` prints those and `cg news-feed` prints the feed.
+  `cg news <coin>` prints those; `fetch_news_feed` returns the feed.
 - A coin's detail arrives with `null` for the price-change maps longer than its age, and with
   `null` links and `country_origin` on tokenized stocks, so those fields are optional, and so is a commit history
   (`null` for `tac`, 2026-12-28); 16 of 19
@@ -66,5 +66,5 @@ differs from `7331/python-backend-template`.
   A coin nobody trades has an empty list (`everycoin`, 2026-12-28), and `cg chart` says so with exit code 3.
   `coins/candlestick_chart.py` renders the PNG on matplotlib; there is no terminal chart.
 - `backend/tests/` runs offline. The end-to-end flows (`uv run --project e2e python e2e/run_flows.py`) run against
-  the live API: they need network access and cost about 25 requests.
+  the live API: they need network access and cost about 30 requests.
 - `scratch/` holds request captures, probes and scratch output; never committed.

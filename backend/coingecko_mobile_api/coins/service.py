@@ -61,15 +61,23 @@ class CoinService:
         currency = vs_currency.lower()
         if (market_data := detail.market_data) is None or currency not in market_data.current_price:
             return None
+        change_1h, change_24h, change_7d = (
+            None if changes is None else changes.get(currency)
+            for changes in (
+                market_data.price_change_percentage_1h_in_currency,
+                market_data.price_change_percentage_24h_in_currency,
+                market_data.price_change_percentage_7d_in_currency,
+            )
+        )
         return CoinPriceSummary(
             coin_id=coin.id,
             symbol=coin.symbol,
             name=coin.name,
             vs_currency=currency,
             current_price=market_data.current_price[currency],
-            price_change_percentage_1h=(market_data.price_change_percentage_1h_in_currency or {}).get(currency),
-            price_change_percentage_24h=(market_data.price_change_percentage_24h_in_currency or {}).get(currency),
-            price_change_percentage_7d=(market_data.price_change_percentage_7d_in_currency or {}).get(currency),
+            price_change_percentage_1h=change_1h,
+            price_change_percentage_24h=change_24h,
+            price_change_percentage_7d=change_7d,
             high_24h=market_data.high_24h.get(currency),
             low_24h=market_data.low_24h.get(currency),
             market_cap=market_data.market_cap.get(currency),

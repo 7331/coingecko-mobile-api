@@ -51,24 +51,13 @@ class CoinLite(Coin):
     localization: dict[str, str]
 
 
-class FullCoin(Coin):
-    asset_platform_id: int | None = None
-    contract_address: str
-    description: dict[str, str]
-    image: ImageLinks
-    last_updated: str
-    localization: dict[str, str]
-    market_data: FullCoinMarketData
-    public_notice: str | None = None
-
-
 class ROIData(CoinGeckoModel):
     times: float
     percentage: float
     currency: str
 
 
-class MarketData(CoinGeckoModel):
+class CoinMarketData(CoinGeckoModel):
     current_price: CurrencyMap
     roi: ROIData | None = None
     ath: CurrencyMap
@@ -85,9 +74,6 @@ class MarketData(CoinGeckoModel):
     low_24h: CurrencyMap
     total_supply: float | None = None
     circulating_supply: float | None = None
-
-
-class CoinMarketData(MarketData):
     total_value_locked: CurrencyMap | float | None = None
     mcap_to_tvl_ratio: float | None = None
     fdv_to_tvl_ratio: float | None = None
@@ -120,21 +106,6 @@ class CoinMarketData(MarketData):
     last_updated: str | None = None
     sparkline_1h: dict[str, list[float]] | None = None
     sparkline_7d: dict[str, list[float]] | None = None
-
-
-class FullCoinMarketData(MarketData):
-    price_change_24h_in_currency: CurrencyMap
-    price_change_percentage_1h_in_currency: CurrencyMap
-    price_change_percentage_24h_in_currency: CurrencyMap
-    price_change_percentage_7d_in_currency: CurrencyMap
-    price_change_percentage_14d_in_currency: CurrencyMap
-    price_change_percentage_30d_in_currency: CurrencyMap
-    price_change_percentage_60d_in_currency: CurrencyMap
-    price_change_percentage_200d_in_currency: CurrencyMap
-    price_change_percentage_1y_in_currency: CurrencyMap
-    market_cap_change_24h_in_currency: CurrencyMap
-    market_cap_change_percentage_24h_in_currency: CurrencyMap
-    market_cap_rank_with_rehypothecated: int | None = None
 
 
 class CoinLinksRepos(CoinGeckoModel):

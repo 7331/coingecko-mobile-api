@@ -2,7 +2,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from coingecko_mobile_api.client import CoinGeckoClient, open_http_client
+from coingecko_mobile_api.enums import TokenomicsDuration
 from pydantic_core import from_json
+import uvloop
 
 
 def run_cg(*arguments: str) -> subprocess.CompletedProcess[str]:
@@ -109,13 +112,6 @@ def run_markets_flow(report: FlowReport) -> None:
         f"fear&greed {fear_and_greed['value']} ({fear_and_greed['sentiment']})",
     )
 
-    rates = run_cg("rates", "eur")
-    report.record_check(
-        "rates filter eur shows the euro row",
-        passed=rates.returncode == 0 and "EUR" in rates.stdout,
-        detail=f"exit {rates.returncode}",
-    )
-
 
 def run_coin_flow(report: FlowReport, *, work_directory: Path) -> None:
     detail_result = run_cg("coin", "bitcoin", "--json")
@@ -182,41 +178,6 @@ def run_coin_flow(report: FlowReport, *, work_directory: Path) -> None:
         detail=f"exit {news.returncode}, first site {articles[0]['news_site'] if articles else None}",
     )
 
-    allocation = run_cg("allocation", "eth")
-    report.record_check(
-        "allocation eth prints allocation slices",
-        passed=allocation.returncode == 0 and "allocation" in allocation.stdout,
-        detail=f"exit {allocation.returncode}",
-    )
-
-    emissions = run_cg("emissions", "btc")
-    report.record_check(
-        "emissions btc prints a series with points",
-        passed=emissions.returncode == 0 and "points" in emissions.stdout,
-        detail=f"exit {emissions.returncode}",
-    )
-
-    financials = run_cg("financials", "btc", "--duration", "m1")
-    report.record_check(
-        "financials btc prints the fees series",
-        passed=financials.returncode == 0 and "Fees" in financials.stdout,
-        detail=f"exit {financials.returncode}",
-    )
-
-    insights = run_cg("insights", "bitcoin")
-    report.record_check(
-        "insights bitcoin returns an empty list (endpoint ships no items today)",
-        passed=insights.returncode == 0 and insights.stdout.strip() == "[]",
-        detail=f"exit {insights.returncode}, stdout {insights.stdout.strip()[:40]!r}",
-    )
-
-    categories = run_cg("categories", "--contains", "meme")
-    report.record_check(
-        "categories --contains meme finds meme categories",
-        passed=categories.returncode == 0 and "meme" in categories.stdout.lower(),
-        detail=f"exit {categories.returncode}",
-    )
-
 
 def run_search_flow(report: FlowReport) -> None:
     bitcoin = run_cg("search", "bitcoin", "--json")
@@ -236,6 +197,35 @@ def run_search_flow(report: FlowReport) -> None:
     )
 
 
+async def run_library_flow(report: FlowReport) -> None:
+    """The endpoints that have no command."""
+    async with open_http_client() as http_client:
+        client = CoinGeckoClient(http_client)
+        allocation = await client.fetch_tokenomics_allocation(coin_id="ethereum")
+        emissions = await client.fetch_tokenomics_emissions(coin_id="bitcoin", vs_currency="usd")
+        financials = await client.fetch_tokenomics_financials(
+            coin_id="bitcoin", duration=TokenomicsDuration.MONTH_1, vs_currency="usd"
+        )
+        rates = await client.fetch_exchange_rates()
+        categories = await client.fetch_coin_categories()
+        feed = await client.fetch_news_feed()
+        rwa = await client.fetch_rwa(rwa_id="sandisk")
+        exchange = await client.fetch_derivatives_exchange(exchange_id="aster", include_tickers="unexpired")
+        insights = await client.fetch_coin_insights(api_symbol="bitcoin")
+    for name, count in {
+        "allocation of ethereum": len(allocation.allocations),
+        "emissions of bitcoin": sum(len(series.data) for series in emissions),
+        "financials of bitcoin": sum(len(series.data) for series in financials),
+        "exchange rates": len(rates),
+        "categories": len(categories),
+        "news feed": len(feed.data),
+        "real-world asset sandisk": int(rwa.id == "sandisk"),
+        "aster pairs": len(exchange.tickers or []),
+    }.items():
+        report.record_check(name, passed=count > 0, detail=f"{count} found")
+    report.record_check("insights (empty today)", passed=not insights, detail=f"{len(insights)} found")
+
+
 def main() -> None:
     report = FlowReport()
     run_lookup_flow(report)
@@ -243,6 +233,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="coingecko-e2e-") as work_directory:
         run_coin_flow(report, work_directory=Path(work_directory))
     run_search_flow(report)
+    uvloop.run(run_library_flow(report))
     print(f"\n{report.passed_check_count} passed, {report.failed_check_count} failed", flush=True)
     raise SystemExit(1 if report.failed_check_count else 0)
 
