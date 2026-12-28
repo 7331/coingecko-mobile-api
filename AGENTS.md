@@ -24,7 +24,7 @@ differs from `7331/python-backend-template`.
   `order` values fall back to `market_cap_desc`, tokenomics `duration` accepts `m1|m3|m6|y1`.
   Ticker `type` accepts `spot` and `perpetuals` on `/api/mobile/coins/{id}/tickers` (verified
   2026-11-14; the v3 `tickers_v2` path 301s to it). The mobile `/api/mobile/search` is not fuzzy (`bitcvoin` →
-  `[]`), which is why `coins/lookup_service.py` compares spellings with the top 300 coins itself and
+  `[]`), which is why `CoinService.find_coin` compares spellings with the top 300 coins itself and
   uses the search endpoint for coins outside them. `cg` keeps those 300 on disk (`COINGECKO_LOOKUP_*`).
 - The ticker `type` and `order` enums in `enums.py` are the closed sets the API rejects on; extend
   them only after a live request proves a new value.
@@ -45,15 +45,16 @@ differs from `7331/python-backend-template`.
   collects stray headlines, as CoinGecko's own tags do (`could`, `4`).
   `cg news <coin>` prints those and `cg news-feed` prints the feed.
 - A coin's detail arrives with `null` for the price-change maps longer than its age, and with
-  `null` links and `country_origin` on tokenized stocks, so those fields are optional; 16 of 19
+  `null` links and `country_origin` on tokenized stocks, so those fields are optional, and so is a commit history
+  (`null` for `tac`, 2026-12-28); 16 of 19
   young coins and stock tokens failed validation before 2026-11-14.
 - The resolver prefers certainty over a guess: an exact id, symbol or name from the search endpoint,
   then an exact id through `coins/markets`, come before prefix and fuzzy hits on the top-300 index.
   Before 2026-11-14 `cg coin tac` returned OriginTrail (TRAC). A failing search request raises
   instead of falling back to a fuzzy guess.
 - `requires-python` is `>=3.15`: the command line uses `lazy import` (PEP 810), and the one project known to
-  install this library runs on 3.15. Only `command.py` and the `cli.py` files import
-  lazily; the library modules import what they need.
+  install this library runs on 3.15. Only `cli.py` imports lazily; the library modules
+  import what they need.
 - Ruff runs with every rule except: `D` and `CPY` (no docstring or copyright header is demanded everywhere), `COM812` and
   `E501` (the formatter decides), `TRY003`, `EM101` and `EM102` (a message may stand in its `raise`), `PLR0913` (an
   endpoint has as many keyword parameters as the API), `PLR2004` (a named constant for `1000` explains nothing), and
@@ -62,6 +63,7 @@ differs from `7331/python-backend-template`.
 - Charts are candlesticks from `/api/mobile/coins/{id}/ohlc` (the v3 path 301s to it). Its
   `days` parameter accepts only the values of `ChartDays` (anything else is a 400) and the candle
   step follows the range: 30 minutes for `1`, 4 hours for `7|14|30`, 4 days for `90|180|365|max`.
+  A coin nobody trades has an empty list (`everycoin`, 2026-12-28), and `cg chart` says so with exit code 3.
   `coins/candlestick_chart.py` renders the PNG on matplotlib; there is no terminal chart.
 - `backend/tests/` runs offline. The end-to-end flows (`uv run --project e2e python e2e/run_flows.py`) run against
   the live API: they need network access and cost about 25 requests.

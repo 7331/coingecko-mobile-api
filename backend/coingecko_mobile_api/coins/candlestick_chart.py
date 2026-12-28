@@ -24,6 +24,7 @@ class CandlestickChart:
         self.coin_name = coin_name
         self.days_label = days_label
         self.vs_currency = vs_currency
+        self.currency_sign = "$" if vs_currency.lower() == "usd" else ""
         self.highest = max(candle.high_price for candle in candles)
         self.lowest = min(candle.low_price for candle in candles)
 
@@ -45,7 +46,7 @@ class CandlestickChart:
         axes.tick_params(colors=TEXT_COLOR, labelsize=9)
         for spine in axes.spines.values():
             spine.set_color(GRID_COLOR)
-        axes.yaxis.set_major_formatter(lambda value, _position: f"${value:,.2f}")
+        axes.yaxis.set_major_formatter(lambda value, _position: f"{self.currency_sign}{value:,.2f}")
         positions = range(0, len(self.candles), max(1, len(self.candles) // 8))
         opening_times = [
             datetime.fromtimestamp(self.candles[position].timestamp_unix_milliseconds / 1000, tz=UTC)
@@ -78,7 +79,7 @@ class CandlestickChart:
             (self.lowest, lows.index(self.lowest), -14),
         ):
             axes.annotate(
-                f"${price:,.2f}",
+                f"{self.currency_sign}{price:,.2f}",
                 (position, price),
                 xytext=(0, offset),
                 textcoords="offset points",
@@ -88,7 +89,7 @@ class CandlestickChart:
             )
         axes.set_title(
             f"{self.days_label} {self.coin_name} Graph\n"
-            f"Price: ${self.candles[-1].close_price:,.2f} {self.vs_currency.upper()}",
+            f"Price: {self.currency_sign}{self.candles[-1].close_price:,.2f} {self.vs_currency.upper()}",
             loc="left",
             color=TEXT_COLOR,
             fontsize=11,
