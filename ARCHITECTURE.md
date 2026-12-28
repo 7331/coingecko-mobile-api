@@ -1,64 +1,47 @@
 # Architecture
 
-A thin, async Python 3.15 client for the CoinGecko mobile API with a typer CLI, following the same
-layers and rules as the 7331 backend template: pydantic everywhere, one domain, one external-API
-package, and every process opening its resources once and passing them down.
-
-## Layers
+An async Python client for the CoinGecko mobile API, with a command line called `cg`.
 
 ```mermaid
 flowchart TD
-    entry["Entry points: coingecko_mobile_api/cli.py (typer), per-command sync wrappers"] --> domain["coingecko_mobile_api/coingecko: service, lookup, rendering"]
-    domain --> infra["infrastructure/coingecko_api: client, schemas, enums, errors"]
-    infra --> shared["shared (logging) | configuration"]
+    cli["cli.py: the cg command"] --> domains["coins/cli.py, market/cli.py: the commands"]
+    domains --> command["command.py: opens the client, prints results, sets exit codes"]
+    domains --> services["coins/: lookup, price and news, chart"]
+    command --> configuration["configuration.py: COINGECKO_* settings"]
+    services --> client["client.py: one method per endpoint"]
+    command --> client
+    client --> models["models.py, enums.py"]
 ```
 
-1. `coingecko_mobile_api/infrastructure/coingecko_api/` — the external system's connection package. The client is
-   the contract: one method per endpoint, typed keyword-only arguments, typed returns, statuses
-   mapped to `CoinGeckoApi*Error` subclasses (`errors.py`). Wire shapes live in `schemas.py`
-   (because `schemas.py` means pydantic wire shapes everywhere), closed value sets in `enums.py`,
-   base URL / user agent / timeouts / retry counts in `configuration.py`
-   (`COINGECKO_API_*`). One `httpx.AsyncClient` per process, opened on the caller's
-   `AsyncExitStack`; transport-level connect retries plus `stamina` retries on connection errors,
-   429 and 5xx with jittered backoff.
-2. `coingecko_mobile_api/coingecko/` — the domain. `service.py` (`CoinGeckoService`) holds the use cases other code
-   calls (a Discord bot imports this, not the client): `resolve_coin`, `coin_price_summary` and
-   `coin_news` (only the articles that are the coin's own, `news.py`).
-   `chart_image.py` renders the dark-theme candlestick PNG that `cg chart` and the Discord bot
-   share. `lookup.py` (`CoinResolver`) keeps a top-300 `coins_lite` index on disk
-   (`configuration.py`, `COINGECKO_LOOKUP_*`), serves exact id/slug/symbol/name hits from it, then
-   exact hits from the search endpoint and an exact id from `coins/markets`, then prefix hits,
-   `difflib` fuzzy hits and the best search result, and serves stale cache when a refresh fails.
-   Read types for callers sit in `types.py`; domain errors in `errors.py`; CLI output formatting in
-   `rendering.py`.
-3. `coingecko_mobile_api/cli.py` — the typer app. `QueryDefaultingGroup` sends any unknown first token to the
-   `price` command, so `cg btc`, `cg bitcvoin --vs eur` and `cg global` all work. Command functions
-   are sync wrappers that run their async implementation on uvloop; they build one service per run
-   through `composition.py` and either call the service (query commands) or the client (raw
-   endpoint commands). Errors surface as a red line and an exit code: 1 network, 2 API, 3 unknown
-   coin.
+`lint-imports` enforces this order, and that the library part never imports the command line.
 
-## Conventions kept from the template
+## The library
 
-- Keyword-only parameters everywhere, one positional subject at most; names long form; no comments
-  or docstrings; no `Any`, no `typing.cast`; environment variables only through pydantic-settings
-  `configuration.py` modules with `@lru_cache` getters; ruff `ALL` with the template's ignores,
-  `ty` strict, deptry, import-linter (`lint-imports`) enforcing the layers above; `prek` runs the
-  hooks in `.pre-commit-config.yaml`.
-- JSON goes through pydantic (`model_validate_json`, `model_dump_json`, `TypeAdapter`). The CLI's
-  `--json` output dumps `by_alias=True`, so it reproduces the wire field names.
+- `client.py`: `open_http_client()` returns the `httpx.AsyncClient`, and `CoinGeckoClient` has one method per endpoint.
+  A failed request raises `httpx.HTTPError` and is not sent again.
+- `models.py`: one Pydantic model per reply. A reply that only wraps one value (`data`, `rates`) comes back as that
+  value. `enums.py`: the values CoinGecko accepts.
+- `coins/lookup_service.py`: `CoinLookupService` takes the largest coins and finds the one you mean. In order: an exact
+  id, slug, symbol or name among them, an exact hit from the search endpoint, an exact id from `coins/markets`, a coin
+  that starts with the text, a similar spelling, and last the best search result. `None` when nothing fits.
+- `coins/service.py`: `CoinService` sums up a coin's price in one currency and keeps only the news about the coin.
+- `coins/candlestick_chart.py`: `CandlestickChart` writes the PNG.
 
-## State
+The library reads no environment variables, stores nothing and logs nothing.
 
-The client keeps no state of its own beyond the lookup index cache: one JSON file under the cache
-directory (`coin_index.json`, default `~/.cache/coingecko-mobile-api/`) with a TTL
-(`COINGECKO_LOOKUP_CACHE_TTL_SECONDS`). Nothing else is persisted; every run talks to the live API.
+## The command line
 
-## E2E
+`cg btc` is short for `cg price btc`: `cli.py` adds the word when the first argument isn't a command.
+`coins/cli.py` and `market/cli.py` hold the commands. `command.py` turns failures into a red line on stderr and an exit
+code: 1 for the network, 2 for an error or an unexpected reply from CoinGecko, 3 for an unknown coin or currency. The
+heavy packages are lazy imports, so `cg --help` never loads HTTPX, Pydantic or matplotlib.
 
-`e2e/run_flows.py` drives the built CLI as a subprocess (HTTP-only, no mocks) through the lookup,
-markets, coin and search flows and asserts on parsed `--json` output and exit codes. Run:
+`coins/top_coins_file.py` keeps the 300 largest coins in `~/.cache/coingecko-mobile-api/top_coins.json` for an hour, so
+most lookups need no extra request. The `COINGECKO_LOOKUP_*` settings change the folder, the hour and the 300.
 
-```
-uv run --project e2e python run_flows.py
-```
+## Tests
+
+`backend/tests/` checks the coin lookup, the news selection, the help pages and the lint rules without the
+network.
+`uv run --project e2e python e2e/run_flows.py` runs the real `cg` against the live API and checks its output and exit
+codes.

@@ -8,11 +8,11 @@ around 25 requests.
 
 ```
 uv sync --project e2e
-uv run --project e2e python run_flows.py
+uv run --project e2e python e2e/run_flows.py
 ```
 
-Requires network access to `mobile-api.coingecko.com`. A failing check raises; the report prints
-PASS/FAIL per check and the process exits non-zero when any check fails.
+Requires network access to `mobile-api.coingecko.com`. The report prints PASS or FAIL per
+check and the process exits non-zero when any check fails.
 
 ## Flows
 

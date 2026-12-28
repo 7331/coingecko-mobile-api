@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from cli_runner import CliResult
+from cli_runner import run_cg
 from flow_report import FlowReport
 
 
@@ -27,18 +27,18 @@ class SearchCoinDataModel(BaseModel):
 
 
 def run_search_flow(report: FlowReport) -> None:
-    bitcoin = CliResult.run("search", "bitcoin", "--json")
-    results = bitcoin.json_output(SearchResultsModel)
+    bitcoin = run_cg("search", "bitcoin", "--json")
+    results = SearchResultsModel.model_validate_json(bitcoin.stdout)
     top = results.coins[0] if results.coins else None
-    report.require_check(
+    report.record_check(
         "search bitcoin returns coins led by bitcoin",
-        passed=bitcoin.exit_code == 0 and top is not None and top.id == "bitcoin",
-        detail=f"exit {bitcoin.exit_code}, {len(results.coins)} coins, top {top.id if top else None}",
+        passed=bitcoin.returncode == 0 and top is not None and top.id == "bitcoin",
+        detail=f"exit {bitcoin.returncode}, {len(results.coins)} coins, top {top.id if top else None}",
     )
 
-    typo = CliResult.run("search", "bitcvoin")
-    report.require_check(
+    typo = run_cg("search", "bitcvoin")
+    report.record_check(
         "typo search returns a valid empty payload",
-        passed=typo.exit_code == 0 and typo.stdout.strip() != "",
-        detail=f"exit {typo.exit_code}, stdout {typo.stdout.strip()[:60]!r}",
+        passed=typo.returncode == 0 and typo.stdout.strip() != "",
+        detail=f"exit {typo.returncode}, stdout {typo.stdout.strip()[:60]!r}",
     )
