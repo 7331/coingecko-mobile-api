@@ -211,7 +211,6 @@ async def run_library_flow(report: FlowReport) -> None:
         feed = await client.fetch_news_feed()
         rwa = await client.fetch_rwa(rwa_id="sandisk")
         exchange = await client.fetch_derivatives_exchange(exchange_id="aster", include_tickers="unexpired")
-        insights = await client.fetch_coin_insights(api_symbol="bitcoin")
     for name, count in {
         "allocation of ethereum": len(allocation.allocations),
         "emissions of bitcoin": sum(len(series.data) for series in emissions),
@@ -223,7 +222,6 @@ async def run_library_flow(report: FlowReport) -> None:
     }.items():
         report.record_check(name, passed=count > 0, detail=f"{count} found")
     report.record_check("aster pairs", passed=bool(exchange.tickers), detail=f"on {exchange.name}")
-    report.record_check("insights (empty today)", passed=not insights, detail=f"{len(insights)} found")
 
 
 def main() -> None:

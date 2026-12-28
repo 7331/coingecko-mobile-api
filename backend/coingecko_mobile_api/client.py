@@ -1,7 +1,7 @@
 from typing import Final, Literal
 
 import httpx
-from pydantic import JsonValue, TypeAdapter
+from pydantic import TypeAdapter
 from pydantic_core import from_json
 
 from coingecko_mobile_api.enums import (
@@ -27,7 +27,6 @@ from coingecko_mobile_api.models import (
     MobileSearchResults,
     NewsArticle,
     NewsFeed,
-    TickerPriceData,
     TokenomicsAllocation,
     TokenomicsEmissionsSeries,
     TokenomicsFinancialsSeries,
@@ -174,12 +173,6 @@ class CoinGeckoClient:
             for series in from_json(reply)
         ]
 
-    async def fetch_ticker_price_data(
-        self, *, ticker_id: int, total_volume_btc: float | None = None
-    ) -> TickerPriceData:
-        reply = await self.fetch_reply(f"/api/v3/tickers/{ticker_id}/price_data", total_volume_btc=total_volume_btc)
-        return TickerPriceData.model_validate_json(reply)
-
     async def fetch_coin_tickers(
         self,
         *,
@@ -203,15 +196,6 @@ class CoinGeckoClient:
     async def fetch_exchange_rates(self) -> dict[str, ExchangeRate]:
         reply = await self.fetch_reply("/api/v3/exchange_rates")
         return TypeAdapter(dict[str, ExchangeRate]).validate_python(from_json(reply)["rates"])
-
-    async def fetch_coin_insights(
-        self, *, api_symbol: str, locale: str = "en", page: int = 1, per_page: int = 10
-    ) -> list[dict[str, JsonValue]]:
-        """The endpoint has answered with an empty list for every coin so far, so its items have no model yet."""
-        reply = await self.fetch_reply(
-            "/api/v3/coin_insights", api_symbol=api_symbol, locale=locale, page=page, per_page=per_page
-        )
-        return TypeAdapter(list[dict[str, JsonValue]]).validate_json(reply)
 
     async def fetch_coin_news(
         self, *, coin_id: str, page: int = 1, per_page: int = 10, locale: str = "en"
