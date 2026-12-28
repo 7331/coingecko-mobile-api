@@ -302,12 +302,15 @@ class SearchRWAData(CoinGeckoModel):
     price_change_percentage_24h: float | None = None
 
 
-class SearchRWA(CoinGeckoModel):
+class SearchToken(CoinGeckoModel):
     thumb: str
     name: str
     symbol: str
-    market_cap_rank: int | None = None
     id: str
+
+
+class SearchRWA(SearchToken):
+    market_cap_rank: int | None = None
     data: SearchRWAData
 
 
@@ -317,11 +320,7 @@ class NFTContractSearchData(CoinGeckoModel):
     floor_price_24h_percentage_change: str | None = None
 
 
-class NFTContractSearchResult(CoinGeckoModel):
-    thumb: str
-    name: str
-    symbol: str
-    id: str
+class NFTContractSearchResult(SearchToken):
     data: NFTContractSearchData
 
 
