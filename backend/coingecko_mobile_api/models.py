@@ -389,24 +389,6 @@ class TokenomicsFinancialsSeries(CoinGeckoModel):
     data: list[FinancialsPoint]
 
 
-class TickerPriceData(CoinGeckoModel):
-    id: int
-    converted_last: dict[str, str]
-    bid_ask_spread: float | None = None
-    upper_depth: float | None = None
-    lower_depth: float | None = None
-    converted_volume: dict[str, str]
-    volume_percentage: float | None = None
-    timestamp: str
-    last_updated: str
-    trust_score: str | None = None
-    market_name: str
-    last: str
-    volume: str
-    market_identifier: str
-    centralized: bool
-
-
 class CoinTickers(CoinGeckoModel):
     name: str
     tickers: list[Ticker]
