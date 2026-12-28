@@ -8,7 +8,7 @@ from rich.console import Console
 import typer
 from typer.main import get_group
 lazy import httpx
-lazy from pydantic import TypeAdapter
+lazy from pydantic import TypeAdapter, ValidationError
 lazy from pydantic_core import to_json
 lazy from rich.table import Table
 lazy import uvloop
@@ -47,13 +47,35 @@ console: Final = Console(highlight=False)
 command_line: Final = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
+    pretty_exceptions_enable=False,
     help="CoinGecko mobile API client. `cg <query>` prices any coin; `cg --help` lists the other commands.",
 )
 
 
-def run_operation[Result](operation: Callable[[CoinGeckoClient], Awaitable[Result]]) -> Result:
-    settings = CommandLineSettings()
+def read_settings() -> CommandLineSettings:
+    try:
+        settings = CommandLineSettings()
+    except ValidationError as error:
+        fields = ", ".join(f"COINGECKO_{str(issue['loc'][0]).upper()}" for issue in error.errors(include_input=False))
+        stop(f"Invalid settings: {fields}", exit_code=2)
+    try:
+        url = httpx.URL(settings.api_base_url)
+    except httpx.InvalidURL:
+        stop("Invalid COINGECKO_API_BASE_URL", exit_code=2)
+    if url.scheme not in {"http", "https"} or not url.host or any(char.isspace() for char in settings.api_base_url):
+        stop("COINGECKO_API_BASE_URL needs an HTTP or HTTPS address with a host", exit_code=2)
+    if settings.api_request_timeout_seconds <= 0:
+        stop("COINGECKO_API_REQUEST_TIMEOUT_SECONDS must be positive", exit_code=2)
+    if settings.lookup_cache_maximum_age_seconds < 0:
+        stop("COINGECKO_LOOKUP_CACHE_MAXIMUM_AGE_SECONDS cannot be negative", exit_code=2)
+    if settings.lookup_index_size < 1:
+        stop("COINGECKO_LOOKUP_INDEX_SIZE must be positive", exit_code=2)
+    return settings
 
+
+def run_operation[Result](
+    operation: Callable[[CoinGeckoClient], Awaitable[Result]], *, settings: CommandLineSettings
+) -> Result:
     async def run_with_client() -> Result:
         async with open_http_client(
             base_url=settings.api_base_url, timeout_seconds=settings.api_request_timeout_seconds
@@ -63,14 +85,13 @@ def run_operation[Result](operation: Callable[[CoinGeckoClient], Awaitable[Resul
     try:
         return uvloop.run(run_with_client())
     except httpx.HTTPStatusError as error:
-        stop(
-            f"CoinGecko answered {error.response.status_code}: {error.response.text[:300]}",
-            exit_code=2,
-        )
+        stop(f"CoinGecko answered HTTP {error.response.status_code}", exit_code=2)
     except httpx.HTTPError as error:
-        stop(f"Network error: {type(error).__name__} {error}", exit_code=1)
+        stop(f"Network error: {type(error).__name__}", exit_code=1)
+    except OSError as error:
+        stop(f"Cannot use the coin cache: {error.strerror}", exit_code=1)
     except (ValueError, LookupError) as error:
-        stop(f"CoinGecko's reply doesn't fit the model: {error}", exit_code=2)
+        stop(f"CoinGecko's reply doesn't fit the model: {type(error).__name__}", exit_code=2)
 
 
 def stop(message: str, *, exit_code: int) -> NoReturn:
@@ -97,7 +118,7 @@ def format_number(value: float | None) -> str:
             return f"{value / threshold:,.2f}{suffix}"
     if abs(value) >= 1:
         return f"{value:,.2f}"
-    return f"{value:,.6f}".rstrip("0").rstrip(".")
+    return f"{value:.6g}"
 
 
 def format_money(value: float | None, *, currency: str) -> str:
@@ -112,21 +133,27 @@ def format_percentage(value: float | None, *, decimals: int = 2) -> str:
     return "-" if value is None else f"{value:+.{decimals}f}%"
 
 
-def format_trend(value: float) -> str:
-    return f"[green]↑ {value:+.2f}%[/]" if value >= 0 else f"[red]↓ {value:+.2f}%[/]"
+def format_global_total(value: float | None, *, currency: str, change_usd: float) -> str:
+    """CoinGecko only reports the 24-hour change in USD."""
+    amount = format_money(value, currency=currency)
+    if currency != "usd" or value is None:
+        return amount
+    color, arrow = ("green", "↑") if change_usd >= 0 else ("red", "↓")
+    return f"{amount} [{color}]{arrow} {change_usd:+.2f}%[/]"
 
 
 def shorten_text(text: str, *, maximum_length: int = 90) -> str:
     return text if len(text) <= maximum_length else f"{text[: maximum_length - 3]}..."
 
 
-async def load_top_coins(client: CoinGeckoClient) -> list[CoinLite]:
+async def load_top_coins(client: CoinGeckoClient, *, settings: CommandLineSettings) -> list[CoinLite]:
     """The largest coins, kept in a file for an hour so most lookups need no extra request. A damaged file is replaced."""
-    settings = CommandLineSettings()
     path = settings.lookup_cache_directory.expanduser() / "top_coins.json"
     with suppress(FileNotFoundError, ValueError):
-        if datetime.now(UTC).timestamp() - path.stat().st_mtime <= settings.lookup_cache_maximum_age_seconds:
-            return TypeAdapter(list[CoinLite]).validate_json(path.read_bytes())
+        if 0 <= datetime.now(UTC).timestamp() - path.stat().st_mtime < settings.lookup_cache_maximum_age_seconds:
+            cached = TypeAdapter(list[CoinLite]).validate_json(path.read_bytes())
+            if len(cached) >= settings.lookup_index_size:
+                return cached[: settings.lookup_index_size]
     top_coins = await client.fetch_market_coins(
         vs_currency="usd", category_id=LARGEST_COINS_CATEGORY_ID, per_page=settings.lookup_index_size
     )
@@ -138,12 +165,18 @@ async def load_top_coins(client: CoinGeckoClient) -> list[CoinLite]:
 def run_coin_operation[Result](
     query: str, *, operation: Callable[[CoinGeckoClient, Coin], Awaitable[Result]]
 ) -> tuple[Coin, Result]:
+    if not query.strip():
+        stop("Enter a coin id, symbol or name", exit_code=UNKNOWN_COIN_EXIT_CODE)
+
+    settings = read_settings()
+
     async def find_coin_first(client: CoinGeckoClient) -> tuple[Coin, Result]:
-        if (coin := await CoinService(client).find_coin(query, top_coins=await load_top_coins(client))) is None:
+        top_coins = await load_top_coins(client, settings=settings)
+        if (coin := await CoinService(client).find_coin(query, top_coins=top_coins)) is None:
             stop(f"no coin matches {query!r}", exit_code=UNKNOWN_COIN_EXIT_CODE)
         return coin, await operation(client, coin)
 
-    return run_operation(find_coin_first)
+    return run_operation(find_coin_first, settings=settings)
 
 
 def print_guess(coin: Coin, *, query: str) -> None:
@@ -197,7 +230,8 @@ def run_coins_command(
     coins = run_operation(
         lambda client: client.fetch_market_coins(
             vs_currency=vs_currency, category_id=category_id, page=page, per_page=per_page, order=order
-        )
+        ),
+        settings=read_settings(),
     )
     if as_json:
         print_json(coins)
@@ -379,19 +413,27 @@ def run_news_command(
 def run_global_command(
     *, as_json: JSONOption = False, vs_currency: Annotated[str | None, typer.Option("--vs")] = None
 ) -> None:
-    market = run_operation(lambda client: client.fetch_global_market_data(vs_currency=vs_currency))
+    currency = "usd" if vs_currency is None else vs_currency.strip().lower()
+    if not currency:
+        stop("Enter a currency after --vs", exit_code=2)
+    market = run_operation(
+        lambda client: client.fetch_global_market_data(vs_currency=None if vs_currency is None else currency),
+        settings=read_settings(),
+    )
     if as_json:
         print_json({"data": market})
         return
+    market_cap = market.total_market_cap.get(currency)
+    volume = market.total_volume.get(currency)
+    if market_cap is None and volume is None:
+        stop(f"CoinGecko has no global totals in {currency}", exit_code=UNKNOWN_COIN_EXIT_CODE)
     console.print(
         f"[bold]Global market[/] · {market.active_cryptocurrencies:,} coins · {market.markets:,} exchanges · "
         f"fear & greed {market.fear_and_greed_index.value} ({market.fear_and_greed_index.sentiment})"
     )
     console.print(
-        f"Total market cap {format_money(market.total_market_cap.get('usd'), currency='usd')} "
-        f"{format_trend(market.market_cap_change_percentage_24h_usd)} · "
-        f"volume {format_money(market.total_volume.get('usd'), currency='usd')} "
-        f"{format_trend(market.volume_change_percentage_24h_usd)}"
+        f"Total market cap {format_global_total(market_cap, currency=currency, change_usd=market.market_cap_change_percentage_24h_usd)} · "
+        f"volume {format_global_total(volume, currency=currency, change_usd=market.volume_change_percentage_24h_usd)}"
     )
     shares = [(share, symbol) for symbol, share in market.market_cap_percentage.items() if share is not None]
     print_table(
@@ -408,7 +450,11 @@ def run_search_command(
     vs_currency: CurrencyOption = "usd",
     as_json: JSONOption = False,
 ) -> None:
-    results = run_operation(lambda client: client.search(query=query, vs_currency=vs_currency))
+    if not query.strip():
+        stop("Enter search text", exit_code=2)
+    results = run_operation(
+        lambda client: client.search(query=query, vs_currency=vs_currency), settings=read_settings()
+    )
     if as_json:
         print_json(results)
         return

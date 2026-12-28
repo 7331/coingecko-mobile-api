@@ -16,34 +16,40 @@ class CoinService:
         never OriginTrail (TRAC)."""
         if not (wanted := query.strip().lower()):
             return None
-        ranked_coins = sorted(top_coins, key=lambda coin: coin.market_data.market_cap_rank)
-        if exact_coins := [
-            *(coin for coin in ranked_coins if coin.id == wanted),
-            *(coin for coin in ranked_coins if coin.web_slug == wanted),
-            *(coin for coin in ranked_coins if coin.symbol == wanted),
-            *(coin for coin in ranked_coins if coin.name.lower() == wanted),
-        ]:
-            return exact_coins[0]
-        searched_coins = (await self.client.search(query=query, vs_currency="usd")).coins
-        matches = (
-            [coin for coin in searched_coins if wanted in {coin.id, coin.symbol.lower(), coin.name.lower()}]
-            or await self.client.fetch_coins_by_id(coin_ids=[wanted])
-            or self.select_similar_coins(ranked_coins, wanted=wanted)
-            or searched_coins
+        # Field priority wins. Market rank breaks ties between coins with the same symbol or name.
+        exact_matches = (
+            (priority, coin)
+            for coin in top_coins
+            for priority, value in enumerate((coin.id, coin.web_slug, coin.symbol, coin.name))
+            if value.lower() == wanted
         )
-        return matches[0] if matches else None
+        if match := min(exact_matches, key=lambda hit: (hit[0], hit[1].market_data.market_cap_rank), default=None):
+            return match[1]
+        searched_coins = (await self.client.search(query=wanted, vs_currency="usd")).coins
+        for result in searched_coins:
+            if wanted in {result.id.lower(), result.symbol.lower(), result.name.lower()}:
+                return result
+        for coin in await self.client.fetch_coins_by_id(coin_ids=[wanted]):
+            if coin.id.lower() == wanted:
+                return coin
+        ranked_coins = sorted(top_coins, key=lambda coin: coin.market_data.market_cap_rank)
+        if similar := self.select_similar_coins(ranked_coins, wanted=wanted):
+            return similar[0]
+        return searched_coins[0] if searched_coins else None
 
     def select_similar_coins(self, ranked_coins: list[CoinLite], *, wanted: str) -> list[CoinLite]:
         """Coins that start with the text, or else those spelled much like it, the closest first."""
         if starting_coins := [
-            coin for coin in ranked_coins if coin.symbol.startswith(wanted) or coin.name.lower().startswith(wanted)
+            coin
+            for coin in ranked_coins
+            if coin.symbol.lower().startswith(wanted) or coin.name.lower().startswith(wanted)
         ]:
             return starting_coins
         similarities = [
-            max(SequenceMatcher(None, wanted, name).ratio() for name in (coin.symbol, coin.name.lower()))
+            (max(SequenceMatcher(None, wanted, name.lower()).ratio() for name in (coin.symbol, coin.name)), coin)
             for coin in ranked_coins
         ]
-        by_similarity = sorted(zip(similarities, ranked_coins, strict=True), key=lambda pair: -pair[0])
+        by_similarity = sorted(similarities, key=lambda pair: -pair[0])
         return [coin for similarity, coin in by_similarity if similarity >= 0.72]
 
     async def fetch_price_summary(self, coin: Coin, *, vs_currency: str = "usd") -> CoinPriceSummary | None:
@@ -58,8 +64,10 @@ class CoinService:
             include_categories_details=False,
             include_chain_logo=False,
         )
+        if (market_data := detail.market_data) is None:
+            return None
         currency = vs_currency.lower()
-        if (market_data := detail.market_data) is None or currency not in market_data.current_price:
+        if (current_price := market_data.current_price.get(currency)) is None:
             return None
         change_1h, change_24h, change_7d = (
             None if changes is None else changes.get(currency)
@@ -74,7 +82,7 @@ class CoinService:
             symbol=coin.symbol,
             name=coin.name,
             vs_currency=currency,
-            current_price=market_data.current_price[currency],
+            current_price=current_price,
             price_change_percentage_1h=change_1h,
             price_change_percentage_24h=change_24h,
             price_change_percentage_7d=change_7d,
@@ -96,9 +104,10 @@ class CoinService:
     async def fetch_news(
         self, coin: Coin, *, page: int = 1, per_page: int = 10, locale: str = "en"
     ) -> list[NewsArticle]:
-        articles = await self.client.fetch_coin_news(coin_id=coin.id, page=page, per_page=per_page, locale=locale)
-        if not articles:
-            return []
+        if not (
+            articles := await self.client.fetch_coin_news(coin_id=coin.id, page=page, per_page=per_page, locale=locale)
+        ):
+            return articles
         return self.select_own_articles(articles, coin=coin, feed=await self.client.fetch_news_feed(locale=locale))
 
     def select_own_articles(self, articles: list[NewsArticle], *, coin: Coin, feed: NewsFeed) -> list[NewsArticle]:

@@ -15,6 +15,7 @@ uv run cg eth --vs eur --json
 uv run cg chart sol --days 7       # candlestick PNG, -o to choose the path
 uv run cg markets btc              # top exchanges
 uv run cg global                   # total market cap, fear & greed, dominance
+uv run cg global --vs eur          # market cap and volume in euros
 uv run cg news btc --per-page 5        # only news tagged to the coin
 uv run cg markets tac --type perpetuals # every perp venue of a coin
 uv run cg --help                   # all eight commands

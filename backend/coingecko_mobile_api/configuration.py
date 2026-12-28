@@ -8,7 +8,9 @@ from coingecko_mobile_api.client import BASE_URL, REQUEST_TIMEOUT_SECONDS
 class CommandLineSettings(BaseSettings):
     """What ``cg`` reads from the environment. The library itself reads nothing."""
 
-    model_config = SettingsConfigDict(env_prefix="COINGECKO_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="COINGECKO_", extra="ignore", allow_inf_nan=False, hide_input_in_errors=True
+    )
 
     api_base_url: str = BASE_URL
     api_request_timeout_seconds: float = REQUEST_TIMEOUT_SECONDS

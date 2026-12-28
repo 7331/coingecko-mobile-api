@@ -1,7 +1,7 @@
 from typing import Final, Literal
 
 import httpx
-from pydantic import TypeAdapter
+from pydantic import AliasPath, TypeAdapter
 from pydantic_core import from_json
 
 from coingecko_mobile_api.enums import (
@@ -30,6 +30,7 @@ from coingecko_mobile_api.models import (
     TokenomicsAllocation,
     TokenomicsEmissionsSeries,
     TokenomicsFinancialsSeries,
+    TokenomicsSeries,
 )
 
 BASE_URL: Final = "https://mobile-api.coingecko.com"
@@ -88,7 +89,7 @@ class CoinGeckoClient:
 
     async def fetch_global_market_data(self, *, vs_currency: str | None = None) -> GlobalMarketData:
         reply = await self.fetch_reply("/api/v3/global", vs_currency=vs_currency)
-        return GlobalMarketData.model_validate(from_json(reply)["data"])
+        return GlobalMarketData.model_validate(AliasPath("data").search_dict_for_path(from_json(reply)))
 
     async def search(self, *, query: str, vs_currency: str, locale: str = "en") -> MobileSearchResults:
         reply = await self.fetch_reply("/api/mobile/search", query=query, vs_currency=vs_currency, locale=locale)
@@ -132,28 +133,30 @@ class CoinGeckoClient:
                 low_price=low_price,
                 close_price=close_price,
             )
-            for timestamp, open_price, high_price, low_price, close_price in from_json(reply)
+            for timestamp, open_price, high_price, low_price, close_price in TypeAdapter(
+                list[tuple[int, float, float, float, float]]
+            ).validate_json(reply)
         ]
 
     async def fetch_tokenomics_allocation(self, *, coin_id: str) -> TokenomicsAllocation:
         reply = await self.fetch_reply(f"/api/mobile/coins/{coin_id}/tokenomics/allocation")
-        return TokenomicsAllocation.model_validate(from_json(reply)["data"])
+        return TokenomicsAllocation.model_validate(AliasPath("data").search_dict_for_path(from_json(reply)))
 
     async def fetch_tokenomics_emissions(self, *, coin_id: str, vs_currency: str) -> list[TokenomicsEmissionsSeries]:
         reply = await self.fetch_reply(f"/api/mobile/coins/{coin_id}/tokenomics/emissions", vs_currency=vs_currency)
         return [
             TokenomicsEmissionsSeries(
-                name=series["name"],
+                name=series.name,
                 data=[
                     EmissionsPoint(
                         timestamp_unix_milliseconds=timestamp,
                         supply_amount=supply_amount,
                         value_in_currency=value_in_currency,
                     )
-                    for timestamp, supply_amount, value_in_currency in series["data"]
+                    for timestamp, supply_amount, value_in_currency in series.data
                 ],
             )
-            for series in from_json(reply)
+            for series in TypeAdapter(list[TokenomicsSeries[tuple[int, float, float]]]).validate_json(reply)
         ]
 
     async def fetch_tokenomics_financials(
@@ -164,13 +167,13 @@ class CoinGeckoClient:
         )
         return [
             TokenomicsFinancialsSeries(
-                name=series["name"],
+                name=series.name,
                 data=[
                     FinancialsPoint(timestamp_unix_milliseconds=timestamp, value_in_currency=value_in_currency)
-                    for timestamp, value_in_currency in series["data"]
+                    for timestamp, value_in_currency in series.data
                 ],
             )
-            for series in from_json(reply)
+            for series in TypeAdapter(list[TokenomicsSeries[tuple[int, float]]]).validate_json(reply)
         ]
 
     async def fetch_coin_tickers(
@@ -195,7 +198,8 @@ class CoinGeckoClient:
 
     async def fetch_exchange_rates(self) -> dict[str, ExchangeRate]:
         reply = await self.fetch_reply("/api/v3/exchange_rates")
-        return TypeAdapter(dict[str, ExchangeRate]).validate_python(from_json(reply)["rates"])
+        rates = AliasPath("rates").search_dict_for_path(from_json(reply))
+        return TypeAdapter(dict[str, ExchangeRate]).validate_python(rates)
 
     async def fetch_coin_news(
         self, *, coin_id: str, page: int = 1, per_page: int = 10, locale: str = "en"
@@ -210,6 +214,8 @@ class CoinGeckoClient:
 
     async def fetch_coins_by_id(self, *, coin_ids: list[str]) -> list[Coin]:
         """An id CoinGecko doesn't know is left out of the answer. The endpoint insists on a currency."""
+        if not coin_ids:
+            return []
         reply = await self.fetch_reply("/api/v3/coins/markets", vs_currency="usd", ids=",".join(coin_ids), per_page=250)
         return TypeAdapter(list[Coin]).validate_json(reply)
 

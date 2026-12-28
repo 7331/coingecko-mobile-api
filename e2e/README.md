@@ -19,7 +19,7 @@ check and the process exits non-zero when any check fails.
 All of them are functions in `run_flows.py`.
 
 - `run_lookup_flow`: `cg btc`, `cg bitcvoin` (fuzzy), `cg notacoin` (exit 3), `cg price` with `--vs eur`.
-- `run_markets_flow`: `cg coins`, `cg coins --json`, `cg global`.
+- `run_markets_flow` checks `cg coins`, its JSON output and global totals in USD and EUR.
 - `run_coin_flow`: `cg coin bitcoin --json`, `cg chart` (candle count, a written PNG over 10 kB, a
   rejected day count and a coin without prices), `cg markets`, `cg news`.
 - `run_search_flow`: `cg search bitcoin --json` (typed results for coins, RWAs, NFTs, exchanges,
