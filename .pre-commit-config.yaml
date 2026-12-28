@@ -48,7 +48,8 @@ repos:
         files: ^backend/
       - id: backend-audit
         name: uv audit (backend, known vulnerabilities)
-        entry: uv audit --locked --project backend
+        # Every pillow release has this ImageMath crash, which nothing here calls. It counts again once a fix is out.
+        entry: uv audit --locked --project backend --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
         language: system
         pass_filenames: false
         always_run: true
