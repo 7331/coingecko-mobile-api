@@ -131,13 +131,12 @@ root_package = "coingecko_mobile_api"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Commands use the coin and market folders, which use the client"
+name = "Commands use the coins folder, which uses the client"
 type = "layers"
 containers = ["coingecko_mobile_api"]
 layers = [
     "cli",
-    "coins | market",
-    "command",
+    "coins",
     "configuration",
     "client",
     "models",
@@ -151,16 +150,13 @@ source_modules = [
     "coingecko_mobile_api.client",
     "coingecko_mobile_api.enums",
     "coingecko_mobile_api.models",
-    "coingecko_mobile_api.coins.candlestick_chart",
-    "coingecko_mobile_api.coins.lookup_service",
-    "coingecko_mobile_api.coins.models",
-    "coingecko_mobile_api.coins.service",
+    "coingecko_mobile_api.coins",
 ]
 forbidden_modules = [
     "pydantic_settings",
     "rich",
     "typer",
     "uvloop",
-    "coingecko_mobile_api.command",
+    "coingecko_mobile_api.cli",
     "coingecko_mobile_api.configuration",
 ]

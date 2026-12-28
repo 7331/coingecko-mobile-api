@@ -1,18 +1,50 @@
+from difflib import SequenceMatcher
 import re
-from typing import Final
 
 from coingecko_mobile_api.client import CoinGeckoClient
-from coingecko_mobile_api.coins.models import CoinPriceSummary
-from coingecko_mobile_api.models import Coin, NewsArticle, NewsFeed
-
-SHORTEST_SYMBOL_MATCHED_IN_TITLES: Final = 3
+from coingecko_mobile_api.models import Coin, CoinLite, CoinPriceSummary, NewsArticle, NewsFeed
 
 
 class CoinService:
-    """A coin's price in one currency, and the news that is really about it."""
+    """Finds the coin you mean, its price in one currency, and the news that is really about it."""
 
     def __init__(self, client: CoinGeckoClient) -> None:
         self.client = client
+
+    async def find_coin(self, query: str, *, top_coins: list[CoinLite]) -> Coin | None:
+        """Takes an id, symbol or name, typos included. An exact hit always beats a similar name, so ``tac`` is TAC and
+        never OriginTrail (TRAC)."""
+        if not (wanted := query.strip().lower()):
+            return None
+        ranked_coins = sorted(top_coins, key=lambda coin: coin.market_data.market_cap_rank)
+        if exact_coins := [
+            *(coin for coin in ranked_coins if coin.id == wanted),
+            *(coin for coin in ranked_coins if coin.web_slug == wanted),
+            *(coin for coin in ranked_coins if coin.symbol == wanted),
+            *(coin for coin in ranked_coins if coin.name.lower() == wanted),
+        ]:
+            return exact_coins[0]
+        searched_coins = (await self.client.search(query=query, vs_currency="usd")).coins
+        matches = (
+            [coin for coin in searched_coins if wanted in {coin.id, coin.symbol.lower(), coin.name.lower()}]
+            or await self.client.fetch_coins_by_id(coin_ids=[wanted])
+            or self.select_similar_coins(ranked_coins, wanted=wanted)
+            or searched_coins
+        )
+        return matches[0] if matches else None
+
+    def select_similar_coins(self, ranked_coins: list[CoinLite], *, wanted: str) -> list[CoinLite]:
+        """Coins that start with the text, or else those spelled much like it, the closest first."""
+        if starting_coins := [
+            coin for coin in ranked_coins if coin.symbol.startswith(wanted) or coin.name.lower().startswith(wanted)
+        ]:
+            return starting_coins
+        similarities = [
+            max(SequenceMatcher(None, wanted, name).ratio() for name in (coin.symbol, coin.name.lower()))
+            for coin in ranked_coins
+        ]
+        by_similarity = sorted(zip(similarities, ranked_coins, strict=True), key=lambda pair: -pair[0])
+        return [coin for similarity, coin in by_similarity if similarity >= 0.72]
 
     async def fetch_price_summary(self, coin: Coin, *, vs_currency: str = "usd") -> CoinPriceSummary | None:
         """None means CoinGecko has no price for the coin in that currency."""
@@ -27,8 +59,7 @@ class CoinService:
             include_chain_logo=False,
         )
         currency = vs_currency.lower()
-        market_data = detail.market_data
-        if market_data is None or currency not in market_data.current_price:
+        if (market_data := detail.market_data) is None or currency not in market_data.current_price:
             return None
         return CoinPriceSummary(
             coin_id=coin.id,
@@ -58,8 +89,9 @@ class CoinService:
         self, coin: Coin, *, page: int = 1, per_page: int = 10, locale: str = "en"
     ) -> list[NewsArticle]:
         articles = await self.client.fetch_coin_news(coin_id=coin.id, page=page, per_page=per_page, locale=locale)
-        feed = await self.client.fetch_news_feed(locale=locale)
-        return self.select_own_articles(articles, coin=coin, feed=feed)
+        if not articles:
+            return []
+        return self.select_own_articles(articles, coin=coin, feed=await self.client.fetch_news_feed(locale=locale))
 
     def select_own_articles(self, articles: list[NewsArticle], *, coin: Coin, feed: NewsFeed) -> list[NewsArticle]:
         """Keeps an article when the feed tags it with the coin, or when its title names the coin."""
@@ -71,6 +103,4 @@ class CoinService:
     def names_coin(self, title: str, *, coin: Coin) -> bool:
         if re.search(rf"\b{re.escape(coin.name)}\b", title, flags=re.IGNORECASE):
             return True
-        return len(coin.symbol) >= SHORTEST_SYMBOL_MATCHED_IN_TITLES and bool(
-            re.search(rf"\b{re.escape(coin.symbol.upper())}\b", title)
-        )
+        return len(coin.symbol) >= 3 and bool(re.search(rf"\b{re.escape(coin.symbol.upper())}\b", title))

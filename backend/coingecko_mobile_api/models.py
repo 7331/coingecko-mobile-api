@@ -44,28 +44,22 @@ class CoinLiteMarketData(CoinGeckoModel):
     market_cap_rank_with_rehypothecated: int
 
 
-class CoinLite(CoinGeckoModel):
-    id: str
+class CoinLite(Coin):
     web_slug: str
-    symbol: str
-    name: str
     image: ImageLinks
     market_data: CoinLiteMarketData
     localization: dict[str, str]
 
 
-class FullCoin(CoinGeckoModel):
+class FullCoin(Coin):
     asset_platform_id: int | None = None
     contract_address: str
     description: dict[str, str]
-    id: str
     image: ImageLinks
     last_updated: str
     localization: dict[str, str]
     market_data: FullCoinMarketData
-    name: str
     public_notice: str | None = None
-    symbol: str
 
 
 class ROIData(CoinGeckoModel):
@@ -74,11 +68,8 @@ class ROIData(CoinGeckoModel):
     currency: str
 
 
-class CoinMarketData(CoinGeckoModel):
+class MarketData(CoinGeckoModel):
     current_price: CurrencyMap
-    total_value_locked: CurrencyMap | float | None = None
-    mcap_to_tvl_ratio: float | None = None
-    fdv_to_tvl_ratio: float | None = None
     roi: ROIData | None = None
     ath: CurrencyMap
     ath_change_percentage: CurrencyMap
@@ -89,10 +80,18 @@ class CoinMarketData(CoinGeckoModel):
     market_cap: CurrencyMap
     market_cap_rank: int | None = None
     fully_diluted_valuation: CurrencyMap
-    market_cap_fdv_ratio: float | None = None
     total_volume: CurrencyMap
     high_24h: CurrencyMap
     low_24h: CurrencyMap
+    total_supply: float | None = None
+    circulating_supply: float | None = None
+
+
+class CoinMarketData(MarketData):
+    total_value_locked: CurrencyMap | float | None = None
+    mcap_to_tvl_ratio: float | None = None
+    fdv_to_tvl_ratio: float | None = None
+    market_cap_fdv_ratio: float | None = None
     price_change_24h: float | None = None
     price_change_percentage_24h: float | None = None
     price_change_percentage_7d: float | None = None
@@ -114,10 +113,8 @@ class CoinMarketData(CoinGeckoModel):
     price_change_percentage_1y_in_currency: CurrencyMap | None = None
     market_cap_change_24h_in_currency: CurrencyMap | None = None
     market_cap_change_percentage_24h_in_currency: CurrencyMap | None = None
-    total_supply: float | None = None
     max_supply: float | None = None
     max_supply_infinite: bool | None = None
-    circulating_supply: float | None = None
     outstanding_supply: float | None = None
     outstanding_token_value: CurrencyMap | float | None = None
     last_updated: str | None = None
@@ -125,21 +122,7 @@ class CoinMarketData(CoinGeckoModel):
     sparkline_7d: dict[str, list[float]] | None = None
 
 
-class FullCoinMarketData(CoinGeckoModel):
-    current_price: CurrencyMap
-    roi: ROIData | None = None
-    ath: CurrencyMap
-    ath_change_percentage: CurrencyMap
-    ath_date: dict[str, str]
-    atl: CurrencyMap
-    atl_change_percentage: CurrencyMap
-    atl_date: dict[str, str]
-    market_cap: CurrencyMap
-    market_cap_rank: int | None = None
-    fully_diluted_valuation: CurrencyMap
-    total_volume: CurrencyMap
-    high_24h: CurrencyMap
-    low_24h: CurrencyMap
+class FullCoinMarketData(MarketData):
     price_change_24h_in_currency: CurrencyMap
     price_change_percentage_1h_in_currency: CurrencyMap
     price_change_percentage_24h_in_currency: CurrencyMap
@@ -151,8 +134,6 @@ class FullCoinMarketData(CoinGeckoModel):
     price_change_percentage_1y_in_currency: CurrencyMap
     market_cap_change_24h_in_currency: CurrencyMap
     market_cap_change_percentage_24h_in_currency: CurrencyMap
-    total_supply: float | None = None
-    circulating_supply: float | None = None
     market_cap_rank_with_rehypothecated: int | None = None
 
 
@@ -201,7 +182,7 @@ class DeveloperData(CoinGeckoModel):
     pull_request_contributors: int | None = None
     code_additions_deletions_4_weeks: CodeAdditionsDeletions4Weeks | None = None
     commit_count_4_weeks: int | None = None
-    last_4_weeks_commit_activity_series: list[int] = []
+    last_4_weeks_commit_activity_series: list[int] | None = None
 
 
 class ICOData(CoinGeckoModel):
@@ -272,10 +253,7 @@ class DetailPlatform(CoinGeckoModel):
     logo: str | None = None
 
 
-class MobileCoinDetail(CoinGeckoModel):
-    id: str
-    symbol: str
-    name: str
+class MobileCoinDetail(Coin):
     web_slug: str
     asset_platform_id: str | None = None
     platforms: dict[str, str]
@@ -341,12 +319,9 @@ class SearchCoinData(CoinGeckoModel):
     coin_id: int | None = None
 
 
-class SearchCoin(CoinGeckoModel):
+class SearchCoin(Coin):
     thumb: str
-    name: str
-    symbol: str
     market_cap_rank: int | None = None
-    id: str
     data: SearchCoinData
 
 
@@ -564,3 +539,27 @@ class DerivativesExchange(CoinGeckoModel):
     description: str | None = None
     url: str | None = None
     tickers: list[DerivativesTicker] | None = None
+
+
+class CoinPriceSummary(CoinGeckoModel):
+    coin_id: str
+    symbol: str
+    name: str
+    vs_currency: str
+    current_price: float | None
+    price_change_percentage_1h: float | None = None
+    price_change_percentage_24h: float | None = None
+    price_change_percentage_7d: float | None = None
+    high_24h: float | None = None
+    low_24h: float | None = None
+    market_cap: float | None = None
+    market_cap_rank: int | None = None
+    total_volume: float | None = None
+    fully_diluted_valuation: float | None = None
+    ath: float | None = None
+    ath_change_percentage: float | None = None
+    atl: float | None = None
+    total_supply: float | None = None
+    max_supply: float | None = None
+    circulating_supply: float | None = None
+    last_updated: str | None = None

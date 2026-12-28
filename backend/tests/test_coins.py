@@ -5,10 +5,9 @@ import httpx
 from pydantic_core import to_json
 
 from coingecko_mobile_api.client import BASE_URL, CoinGeckoClient
-from coingecko_mobile_api.coins.lookup_service import CoinLookupService
 from coingecko_mobile_api.coins.service import CoinService
 from coingecko_mobile_api.enums import ChartDays
-from coingecko_mobile_api.models import Coin, CoinLite, CoinLiteMarketData
+from coingecko_mobile_api.models import Coin, CoinLite, CoinLiteMarketData, DeveloperData
 
 EMPTY_SEARCH = {"coins": [], "rwas": [], "nftContracts": [], "markets": [], "categories": []}
 TAC_SEARCH = {**EMPTY_SEARCH, "coins": [{"id": "tac", "symbol": "TAC", "name": "TAC", "thumb": "", "data": {}}]}
@@ -47,13 +46,14 @@ class CoinsTest(IsolatedAsyncioTestCase):
         http_client = httpx.AsyncClient(base_url=BASE_URL, transport=httpx.MockTransport(self.answer))
         self.addAsyncCleanup(http_client.aclose)
         self.client = CoinGeckoClient(http_client)
-        self.lookup_service = CoinLookupService(
-            client=self.client,
-            top_coins=[
-                self.build_top_coin("origintrail", symbol="trac", name="OriginTrail", rank=200),
-                self.build_top_coin("bitcoin", symbol="btc", name="Bitcoin", rank=1),
-            ],
-        )
+        self.top_coins = [
+            self.build_top_coin("origintrail", symbol="trac", name="OriginTrail", rank=200),
+            self.build_top_coin("bitcoin", symbol="btc", name="Bitcoin", rank=1),
+        ]
+
+    async def find_coin_id(self, query: str) -> str | None:
+        coin = await CoinService(self.client).find_coin(query, top_coins=self.top_coins)
+        return coin.id if coin else None
 
     def build_top_coin(self, coin_id: str, *, symbol: str, name: str, rank: int) -> CoinLite:
         market_data = {
@@ -73,26 +73,24 @@ class CoinsTest(IsolatedAsyncioTestCase):
 
     async def test_a_top_coin_needs_no_request(self) -> None:
         for query in ("bitcoin", " BTC ", "Bitcoin"):
-            coin = await self.lookup_service.find_coin(query)
-            self.assertEqual(coin, Coin(id="bitcoin", symbol="btc", name="Bitcoin"))
+            self.assertEqual(await self.find_coin_id(query), "bitcoin")
         self.assertEqual(self.requested_paths, [])
 
     async def test_an_exact_search_hit_beats_a_similar_top_coin(self) -> None:
         self.replies["/api/mobile/search"] = (200, TAC_SEARCH)
-        self.assertEqual(await self.lookup_service.find_coin("tac"), Coin(id="tac", symbol="TAC", name="TAC"))
+        self.assertEqual(await self.find_coin_id("tac"), "tac")
 
     async def test_a_typo_finds_the_top_coin(self) -> None:
-        coin = await self.lookup_service.find_coin("bitcvoin")
-        self.assertEqual(coin, Coin(id="bitcoin", symbol="btc", name="Bitcoin"))
+        self.assertEqual(await self.find_coin_id("bitcvoin"), "bitcoin")
 
     async def test_an_unknown_or_empty_query_finds_nothing(self) -> None:
-        self.assertIsNone(await self.lookup_service.find_coin("zzzzqqqq"))
-        self.assertIsNone(await self.lookup_service.find_coin("  "))
+        self.assertIsNone(await self.find_coin_id("zzzzqqqq"))
+        self.assertIsNone(await self.find_coin_id("  "))
 
     async def test_a_failed_request_raises_and_is_sent_once(self) -> None:
         self.replies["/api/mobile/search"] = (429, {})
         with self.assertRaises(httpx.HTTPStatusError):
-            await self.lookup_service.find_coin("tac")
+            await self.find_coin_id("tac")
         self.assertEqual(self.requested_paths, ["/api/mobile/search"])
 
     async def test_news_keeps_only_the_articles_about_the_coin(self) -> None:
@@ -110,6 +108,10 @@ class CoinsTest(IsolatedAsyncioTestCase):
         self.assertEqual(
             [article.url for article in articles], ["https://example.org/tagged", "https://example.org/named"]
         )
+
+    async def test_a_coin_without_commit_history_still_opens(self) -> None:
+        developer_data = DeveloperData.model_validate({"last_4_weeks_commit_activity_series": None})
+        self.assertIsNone(developer_data.last_4_weeks_commit_activity_series)
 
     async def test_chart_rows_become_named_prices(self) -> None:
         self.replies["/api/mobile/coins/bitcoin/ohlc"] = (200, [[1000, 1.0, 4.0, 0.5, 2.0]])

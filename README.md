@@ -27,13 +27,12 @@ uv run cg --help                   # every endpoint command
 
 ```python
 from coingecko_mobile_api.client import CoinGeckoClient, open_http_client
-from coingecko_mobile_api.coins.lookup_service import CoinLookupService
 from coingecko_mobile_api.coins.service import CoinService
 
 async with open_http_client() as http_client:
     client = CoinGeckoClient(http_client)
     top_coins = await client.fetch_market_coins(vs_currency="usd", category_id="300", per_page=300)
-    coin = await CoinLookupService(client=client, top_coins=top_coins).find_coin("bitcvoin")
+    coin = await CoinService(client).find_coin("bitcvoin", top_coins=top_coins)
     if coin is not None:
         price = await CoinService(client).fetch_price_summary(coin, vs_currency="eur")
 ```
@@ -44,7 +43,7 @@ A failed request raises `httpx.HTTPError` and is not sent again: your applicatio
 
 - `client.py` has one method per endpoint, and `models.py` one Pydantic model per reply, with the API's own field names.
 - `coins/` finds a coin, sums up its price, picks out its own news and draws its candlestick chart.
-- `market/` holds the commands that are not about one coin.
+- `cli.py` holds every `cg` command.
 - `e2e/` runs the built `cg` against the live API.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md).
