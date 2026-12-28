@@ -4,7 +4,7 @@ from unittest import TestCase
 
 from typer.main import get_group
 
-from coingecko_mobile_api.cli import command_line
+from coingecko_mobile_api.cli import command_line, format_global_total, format_number
 
 LIST_LOADED_MODULES = """
 import atexit, sys
@@ -15,7 +15,7 @@ run_command_line()
 
 
 class CommandLineTest(TestCase):
-    """Only help pages, so no test needs the network."""
+    """Help, configuration and display without contacting CoinGecko."""
 
     def run_command_line(self, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -36,3 +36,42 @@ class CommandLineTest(TestCase):
         for name, command in get_group(command_line).commands.items():
             with self.subTest(command=name):
                 self.assertIn("--json", [option for parameter in command.params for option in parameter.opts])
+
+    def test_bad_settings_stop_before_a_request_and_hide_input(self) -> None:
+        for field, value in (
+            ("API_BASE_URL", "https://"),
+            ("API_REQUEST_TIMEOUT_SECONDS", "nan"),
+            ("API_REQUEST_TIMEOUT_SECONDS", "0"),
+            ("LOOKUP_CACHE_MAXIMUM_AGE_SECONDS", "-1"),
+            ("LOOKUP_INDEX_SIZE", "0"),
+            ("LOOKUP_INDEX_SIZE", "private-value"),
+        ):
+            setting = f"COINGECKO_{field}"
+            with self.subTest(setting=setting, value=value):
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        "from coingecko_mobile_api.cli import run_command_line; run_command_line()",
+                        "global",
+                    ],
+                    env={"COINGECKO_API_BASE_URL": "http://127.0.0.1:1", setting: value},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(setting, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertNotIn("private-value", result.stderr)
+
+    def test_nonzero_prices_keep_significant_digits(self) -> None:
+        self.assertEqual(format_number(None), "-")
+        self.assertEqual(format_number(0.0), "0")
+        self.assertEqual(float(format_number(0.0000000123)), 0.0000000123)
+
+    def test_usd_trends_only_accompany_usd_amounts(self) -> None:
+        self.assertEqual(format_global_total(12.5, currency="eur", change_usd=1.5), "€12.50")
+        self.assertIn("+1.50%", format_global_total(12.5, currency="usd", change_usd=1.5))
+        self.assertEqual(format_global_total(None, currency="usd", change_usd=1.5), "-")

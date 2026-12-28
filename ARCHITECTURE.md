@@ -30,12 +30,17 @@ The library reads no environment variables, stores nothing and logs nothing.
 ## The command line
 
 `cg btc` is short for `cg price btc`: `cli.py` adds the word when the first argument isn't a command.
-It turns failures into a red line on stderr and an exit code: 1 for the network, 2 for an error or an unexpected reply
-from CoinGecko, 3 for an unknown coin or currency, or a coin without prices to draw. The heavy packages are lazy
+It reports errors on stderr. Exit code 1 means a network or cache failure, 2 means invalid settings or an unexpected
+reply, and 3 means an unknown coin, currency or price. The heavy packages are lazy
 imports, so `cg --help` never loads HTTPX, Pydantic or matplotlib.
 
 `cli.py` keeps the 300 largest coins in `~/.cache/coingecko-mobile-api/top_coins.json` for an hour, so
 most lookups need no extra request. The `COINGECKO_LOOKUP_*` settings change the folder, the hour and the 300.
+The CLI checks these settings once before sending a request. A larger index refreshes a shorter cache. A smaller
+index uses only the requested number of coins.
+
+`cg global --vs eur` shows totals in euros. Only USD totals include the 24-hour percentage changes because the
+API reports those changes in USD alone.
 
 ## Tests
 

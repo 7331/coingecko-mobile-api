@@ -161,7 +161,7 @@ class ICOData(CoinGeckoModel):
     ico_end_date: str | None = None
     short_desc: str | None = None
     description: str | None = None
-    links: dict[str, str] = {}
+    links: dict[str, str] | None = None
     softcap_currency: str | None = None
     hardcap_currency: str | None = None
     total_raised_currency: str | None = None
@@ -374,19 +374,18 @@ class EmissionsPoint(CoinGeckoModel):
     value_in_currency: float
 
 
-class TokenomicsEmissionsSeries(CoinGeckoModel):
-    name: str
-    data: list[EmissionsPoint]
-
-
 class FinancialsPoint(CoinGeckoModel):
     timestamp_unix_milliseconds: int
     value_in_currency: float
 
 
-class TokenomicsFinancialsSeries(CoinGeckoModel):
+class TokenomicsSeries[Point](CoinGeckoModel):
     name: str
-    data: list[FinancialsPoint]
+    data: list[Point]
+
+
+TokenomicsEmissionsSeries = TokenomicsSeries[EmissionsPoint]
+TokenomicsFinancialsSeries = TokenomicsSeries[FinancialsPoint]
 
 
 class CoinTickers(CoinGeckoModel):
@@ -498,7 +497,7 @@ class CoinPriceSummary(CoinGeckoModel):
     symbol: str
     name: str
     vs_currency: str
-    current_price: float | None
+    current_price: float
     price_change_percentage_1h: float | None = None
     price_change_percentage_24h: float | None = None
     price_change_percentage_7d: float | None = None

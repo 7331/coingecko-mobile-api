@@ -9,13 +9,16 @@ import uvloop
 
 
 def run_cg(*arguments: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    result = subprocess.run(
         ["uv", "run", "--directory", str(Path(__file__).resolve().parents[1] / "backend"), "cg", *arguments],
         capture_output=True,
         text=True,
         timeout=120,
         check=False,
     )
+    if "--json" in arguments:
+        result.check_returncode()
+    return result
 
 
 class FlowReport:
@@ -65,14 +68,14 @@ def run_lookup_flow(report: FlowReport) -> None:
     report.record_check(
         "price eth --vs eur prints euros",
         passed=symbol.returncode == 0 and "€" in symbol.stdout,
-        detail=f"exit {symbol.returncode}, stdout {symbol.stdout.splitlines()[0][:60]!r}",
+        detail=f"exit {symbol.returncode}, stdout {symbol.stdout[:60]!r}",
     )
 
     unknown = run_cg("notacoin")
     report.record_check(
         "unknown coin exits 3 with a message and no traceback",
-        passed=unknown.returncode == 3 and "no coin matches" in unknown.stdout + unknown.stderr,
-        detail=f"exit {unknown.returncode}, output {unknown.stdout.strip()[:60]!r}",
+        passed=unknown.returncode == 3 and "no coin matches" in unknown.stderr and "Traceback" not in unknown.stderr,
+        detail=f"exit {unknown.returncode}, output {unknown.stderr.strip()[:60]!r}",
     )
 
     bad_currency = run_cg("btc", "--vs", "not-a-currency")
@@ -111,6 +114,12 @@ def run_markets_flow(report: FlowReport) -> None:
         detail=f"exit {global_result.returncode}, coins {global_data['active_cryptocurrencies']}, "
         f"fear&greed {fear_and_greed['value']} ({fear_and_greed['sentiment']})",
     )
+    euros = run_cg("global", "--vs", "eur")
+    report.record_check(
+        "global --vs eur prints both totals in euros",
+        passed=euros.returncode == 0 and euros.stdout.count("€") == 2 and "$" not in euros.stdout,
+        detail=f"exit {euros.returncode}, euro amounts {euros.stdout.count('€')}",
+    )
 
 
 def run_coin_flow(report: FlowReport, *, work_directory: Path) -> None:
@@ -129,7 +138,7 @@ def run_coin_flow(report: FlowReport, *, work_directory: Path) -> None:
     report.record_check(
         "chart btc 30d returns 180 candles",
         passed=chart.returncode == 0 and len(candles) == 180,
-        detail=f"exit {chart.returncode}, {len(candles)} candles, first {candles[0]['open_price']:.2f}",
+        detail=f"exit {chart.returncode}, {len(candles)} candles",
     )
 
     chart_image_path = work_directory / "chart-btc-7d.png"
@@ -137,7 +146,7 @@ def run_coin_flow(report: FlowReport, *, work_directory: Path) -> None:
     report.record_check(
         "chart btc 7d writes a candlestick png",
         passed=rendered.returncode == 0 and chart_image_path.exists() and chart_image_path.stat().st_size > 10_000,
-        detail=f"exit {rendered.returncode}, {chart_image_path.stat().st_size if chart_image_path.exists() else 0} bytes",
+        detail=f"exit {rendered.returncode}, chart written {chart_image_path.exists()}",
     )
 
     rejected = run_cg("chart", "btc", "--days", "2")
@@ -150,7 +159,9 @@ def run_coin_flow(report: FlowReport, *, work_directory: Path) -> None:
     without_prices = run_cg("chart", "everycoin", "-o", str(work_directory / "chart-everycoin.png"))
     report.record_check(
         "chart of a coin nobody trades exits 3 with a message and no traceback",
-        passed=without_prices.returncode == 3 and "no everycoin prices" in without_prices.stderr,
+        passed=without_prices.returncode == 3
+        and "no everycoin prices" in without_prices.stderr
+        and "Traceback" not in without_prices.stderr,
         detail=f"exit {without_prices.returncode}, output {without_prices.stderr.strip()[:60]!r}",
     )
 

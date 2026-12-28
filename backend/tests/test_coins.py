@@ -1,13 +1,19 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import override
 from unittest import IsolatedAsyncioTestCase
 
 import httpx
+from pydantic import ValidationError
 from pydantic_core import to_json
 
+from coingecko_mobile_api.cli import load_top_coins
 from coingecko_mobile_api.client import BASE_URL, CoinGeckoClient
+from coingecko_mobile_api.coins.candlestick_chart import CandlestickChart
 from coingecko_mobile_api.coins.service import CoinService
-from coingecko_mobile_api.enums import ChartDays
-from coingecko_mobile_api.models import Coin, CoinLite, CoinLiteMarketData, DeveloperData
+from coingecko_mobile_api.configuration import CommandLineSettings
+from coingecko_mobile_api.enums import ChartDays, TokenomicsDuration
+from coingecko_mobile_api.models import Coin, CoinLite, CoinLiteMarketData, CoinMarketData, DeveloperData
 
 EMPTY_SEARCH = {"coins": [], "rwas": [], "nftContracts": [], "markets": [], "categories": []}
 TAC_SEARCH = {**EMPTY_SEARCH, "coins": [{"id": "tac", "symbol": "TAC", "name": "TAC", "thumb": "", "data": {}}]}
@@ -51,6 +57,20 @@ class CoinsTest(IsolatedAsyncioTestCase):
             self.build_top_coin("bitcoin", symbol="btc", name="Bitcoin", rank=1),
         ]
 
+    async def test_cache_respects_a_changed_lookup_index_size(self) -> None:
+        with TemporaryDirectory() as folder:
+            directory = Path(folder)
+            path = directory / "top_coins.json"
+            path.write_bytes(to_json(self.top_coins))
+            settings = CommandLineSettings(lookup_cache_directory=directory, lookup_index_size=1)
+            self.assertEqual(await load_top_coins(self.client, settings=settings), self.top_coins[:1])
+            self.assertEqual(self.requested_paths, [])
+            path.write_bytes(to_json(self.top_coins[:1]))
+            self.replies["/api/v3/coins_lite"] = (200, self.top_coins)
+            settings.lookup_index_size = 2
+            self.assertEqual(await load_top_coins(self.client, settings=settings), self.top_coins)
+            self.assertEqual(self.requested_paths, ["/api/v3/coins_lite"])
+
     async def find_coin_id(self, query: str) -> str | None:
         coin = await CoinService(self.client).find_coin(query, top_coins=self.top_coins)
         return coin.id if coin else None
@@ -75,6 +95,56 @@ class CoinsTest(IsolatedAsyncioTestCase):
         for query in ("bitcoin", " BTC ", "Bitcoin"):
             self.assertEqual(await self.find_coin_id(query), "bitcoin")
         self.assertEqual(self.requested_paths, [])
+
+    async def test_exact_id_beats_symbol_then_market_rank_breaks_ties(self) -> None:
+        self.top_coins = [
+            self.build_top_coin("other", symbol="BTC", name="Alt", rank=10),
+            self.build_top_coin("bitcoin", symbol="BTC", name="Bitcoin", rank=1),
+        ]
+        self.assertEqual(await self.find_coin_id(" Btc "), "bitcoin")
+        self.top_coins.append(self.build_top_coin("btc", symbol="test", name="Test", rank=300))
+        self.assertEqual(await self.find_coin_id("btc"), "btc")
+        self.assertEqual(self.requested_paths, [])
+
+    async def test_lookup_does_not_take_an_unrelated_market_result(self) -> None:
+        self.replies["/api/v3/coins/markets"] = (200, [{"id": "ether", "symbol": "eth", "name": "Ether"}])
+        self.assertEqual(await self.client.fetch_coins_by_id(coin_ids=[]), [])
+        self.assertEqual(self.requested_paths, [])
+        self.assertIsNone(await self.find_coin_id("zzzzqqqq"))
+
+    async def test_missing_and_null_prices_are_unavailable_but_zero_is_a_price(self) -> None:
+        coin = self.top_coins[1]
+        detail = {
+            **coin.model_dump(),
+            "platforms": {},
+            "detail_platforms": {},
+            "categories": [],
+            "preview_listing": False,
+            "additional_notices": [],
+            "description": {},
+            "has_supply_breakdown": False,
+            "status_updates": [],
+            "rwas": [],
+            "links": {
+                "homepage": [],
+                "blockchain_site": [],
+                "official_forum_url": [],
+                "chat_url": [],
+                "announcement_url": [],
+                "repos_url": {"github": [], "bitbucket": []},
+            },
+            "market_data": {
+                **{name: {} for name, field in CoinMarketData.model_fields.items() if field.is_required()},
+                "current_price": {"eur": None, "usd": 0.0},
+            },
+        }
+        self.replies["/api/mobile/coins/bitcoin"] = (200, detail)
+        service = CoinService(self.client)
+        self.assertIsNone(await service.fetch_price_summary(coin, vs_currency="eur"))
+        self.assertIsNone(await service.fetch_price_summary(coin, vs_currency="gbp"))
+        if (summary := await service.fetch_price_summary(coin, vs_currency="USD")) is None:
+            self.fail("A zero price is available")
+        self.assertEqual(summary.current_price, 0)
 
     async def test_an_exact_search_hit_beats_a_similar_top_coin(self) -> None:
         self.replies["/api/mobile/search"] = (200, TAC_SEARCH)
@@ -119,3 +189,36 @@ class CoinsTest(IsolatedAsyncioTestCase):
         self.assertEqual(
             (candle.open_price, candle.high_price, candle.low_price, candle.close_price), (1.0, 4.0, 0.5, 2.0)
         )
+
+    async def test_chart_labels_keep_small_nonzero_prices(self) -> None:
+        self.replies["/api/mobile/coins/bitcoin/ohlc"] = (200, [[1000, 1e-8, 4e-8, 0.0, 2e-8]])
+        candles = await self.client.fetch_candles(coin_id="bitcoin", vs_currency="usd", days=ChartDays.DAYS_1)
+        chart = CandlestickChart(candles, coin_name="Bitcoin", days_label="24H", vs_currency="usd")
+        self.assertEqual(chart.format_price(candles[0].close_price), "$2e-08")
+        self.assertEqual(chart.format_price(1234.5), "$1,234.50")
+
+    async def test_malformed_wrappers_and_rows_raise_validation_errors(self) -> None:
+        self.replies["/api/v3/global"] = (200, None)
+        with self.assertRaises(ValidationError):
+            await self.client.fetch_global_market_data()
+        self.replies["/api/mobile/coins/bitcoin/ohlc"] = (200, {})
+        with self.assertRaises(ValidationError):
+            await self.client.fetch_candles(coin_id="bitcoin", vs_currency="usd", days=ChartDays.DAYS_1)
+        self.replies["/api/mobile/coins/bitcoin/tokenomics/financials"] = (200, [{"name": "Fees", "data": [None]}])
+        with self.assertRaises(ValidationError):
+            await self.client.fetch_tokenomics_financials(
+                coin_id="bitcoin", duration=TokenomicsDuration.MONTH_1, vs_currency="usd"
+            )
+
+    async def test_tokenomics_series_keep_the_correct_columns(self) -> None:
+        self.replies["/api/mobile/coins/bitcoin/tokenomics/financials"] = (200, [{"name": "Fees", "data": [[1, 2]]}])
+        self.replies["/api/mobile/coins/bitcoin/tokenomics/emissions"] = (
+            200,
+            [{"name": "Rewards", "data": [[1, 3, 4]]}],
+        )
+        [fees] = await self.client.fetch_tokenomics_financials(
+            coin_id="bitcoin", duration=TokenomicsDuration.MONTH_1, vs_currency="usd"
+        )
+        [rewards] = await self.client.fetch_tokenomics_emissions(coin_id="bitcoin", vs_currency="usd")
+        self.assertEqual((fees.name, fees.data[0].value_in_currency), ("Fees", 2))
+        self.assertEqual((rewards.data[0].supply_amount, rewards.data[0].value_in_currency), (3, 4))
