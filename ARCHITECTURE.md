@@ -44,7 +44,7 @@ API reports those changes in USD alone.
 
 ## Tests
 
-`backend/tests/` checks the coin lookup, the news selection, the help pages and the lint rules without the
+`tests/` checks the coin lookup, the news selection, the help pages and the lint rules without the
 network.
 `uv run --project e2e python e2e/run_flows.py` runs the real `cg` against the live API and checks its output and exit
 codes.

@@ -9,7 +9,7 @@ Built for quick price lookups and as a library for bots. Requires Python 3.15+.
 ## Run
 
 ```
-cd backend && uv sync
+uv sync
 uv run cg btc                      # price for BTC / bitcoin / any fuzzy query
 uv run cg eth --vs eur --json
 uv run cg chart sol --days 7       # candlestick PNG, -o to choose the path

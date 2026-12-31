@@ -124,7 +124,7 @@ missing-override-decorator = "error"
 unused-ignore-comment = "error"
 
 [tool.deptry]
-exclude = [".venv"]
+exclude = [".venv", "e2e"]
 
 [tool.importlinter]
 root_package = "coingecko_mobile_api"

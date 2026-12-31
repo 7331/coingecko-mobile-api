@@ -48,7 +48,7 @@ wheels = [
 [[package]]
 name = "coingecko-mobile-api"
 version = "0.1.0"
-source = { editable = "../backend" }
+source = { editable = "../" }
 dependencies = [
     { name = "httpx" },
     { name = "matplotlib" },
@@ -98,7 +98,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "coingecko-mobile-api", editable = "../backend" },
+    { name = "coingecko-mobile-api", editable = "../" },
     { name = "pydantic-core", specifier = ">=2.50.5" },
     { name = "uvloop", specifier = ">=0.23.0" },
 ]
