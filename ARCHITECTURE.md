@@ -59,7 +59,7 @@ flowchart TD
 - `models.py`: a reply that only wraps one value (`data`, `rates`) comes back as that value.
 - `coins/service.py`: `CoinService` finds the coin you mean, sums up a coin's price in one currency and keeps only the
   news about the coin.
-- `coins/candlestick_chart.py`: `CandlestickChart` writes the PNG.
+- `coins/candlestick_chart.py`: `CandlestickChart` writes the PNG. matplotlib comes with the `charts` extra.
 
 The library reads no environment variables, stores nothing and logs nothing.
 

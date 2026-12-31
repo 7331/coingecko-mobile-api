@@ -1,11 +1,10 @@
 [project]
 name = "coingecko-mobile-api"
-version = "0.1.0"
+version = "0.2.0"
 description = "CoinGecko mobile API client: pydantic one-to-one models and a Typer CLI"
 requires-python = ">=3.15,<3.16"
 dependencies = [
     "httpx>=0.28.0",
-    "matplotlib>=3.11.2",
     "pydantic>=2.14.0",
     "pydantic-core>=2.50.5",
     "pydantic-settings>=2.15.0",
@@ -14,12 +13,17 @@ dependencies = [
     "uvloop>=0.23.0",
 ]
 
+[project.optional-dependencies]
+# Only `CandlestickChart` and `cg chart` draw, and matplotlib is most of the download.
+charts = ["matplotlib>=3.11.2"]
+
 [project.scripts]
 cg = "coingecko_mobile_api.cli:run_command_line"
 coingecko = "coingecko_mobile_api.cli:run_command_line"
 
 [dependency-groups]
 dev = [
+    "coingecko-mobile-api[charts]",
     "deptry>=0.25.1",
     "import-linter>=2.17",
     "ruff>=0.17.6",
