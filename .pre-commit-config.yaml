@@ -4,52 +4,52 @@ default_stages: [pre-commit, pre-push, manual]
 repos:
   - repo: local
     hooks:
-      - id: backend-sync
-        name: backend dependencies (locked)
-        entry: uv sync --locked --quiet --project backend
+      - id: package-sync
+        name: package dependencies (locked)
+        entry: uv sync --locked --quiet
         language: system
         pass_filenames: false
         always_run: true
-      - id: backend-format
-        name: ruff format --check (backend)
-        entry: uv run --directory backend ruff format --check coingecko_mobile_api tests
+      - id: package-format
+        name: ruff format --check (package)
+        entry: uv run ruff format --check coingecko_mobile_api tests
         language: system
         pass_filenames: false
-        files: ^backend/
-      - id: backend-lint
-        name: ruff check (backend)
-        entry: uv run --directory backend ruff check coingecko_mobile_api tests
+        files: ^(coingecko_mobile_api/|tests/|pyproject\.toml$|uv\.lock$|\.python-version$)
+      - id: package-lint
+        name: ruff check (package)
+        entry: uv run ruff check coingecko_mobile_api tests
         language: system
         pass_filenames: false
-        files: ^backend/
-      - id: backend-types
-        name: ty check (backend)
-        entry: uv run --directory backend ty check coingecko_mobile_api tests
+        files: ^(coingecko_mobile_api/|tests/|pyproject\.toml$|uv\.lock$|\.python-version$)
+      - id: package-types
+        name: ty check (package)
+        entry: uv run ty check coingecko_mobile_api tests
         language: system
         pass_filenames: false
-        files: ^backend/
-      - id: backend-tests
-        name: unittest (backend)
-        entry: uv run --directory backend python -m unittest discover -s tests -t .
+        files: ^(coingecko_mobile_api/|tests/|pyproject\.toml$|uv\.lock$|\.python-version$)
+      - id: package-tests
+        name: unittest (package)
+        entry: uv run python -m unittest discover -s tests -t .
         language: system
         pass_filenames: false
-        files: ^backend/
-      - id: backend-import-contracts
+        files: ^(coingecko_mobile_api/|tests/|docs/|README\.md$|pyproject\.toml$|uv\.lock$|\.python-version$)
+      - id: package-import-contracts
         name: lint-imports
-        entry: uv run --directory backend lint-imports
+        entry: uv run lint-imports
         language: system
         pass_filenames: false
-        files: ^backend/
-      - id: backend-dependencies
+        files: ^(coingecko_mobile_api/|tests/|pyproject\.toml$|uv\.lock$|\.python-version$)
+      - id: package-dependencies
         name: deptry
-        entry: uv run --directory backend deptry .
+        entry: uv run deptry .
         language: system
         pass_filenames: false
-        files: ^backend/
-      - id: backend-audit
-        name: uv audit (backend, known vulnerabilities)
+        files: ^(coingecko_mobile_api/|tests/|pyproject\.toml$|uv\.lock$|\.python-version$)
+      - id: package-audit
+        name: uv audit (package, known vulnerabilities)
         # Every pillow release has this ImageMath crash, which nothing here calls. It counts again once a fix is out.
-        entry: uv audit --locked --project backend --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
+        entry: uv audit --locked --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
         language: system
         pass_filenames: false
         always_run: true

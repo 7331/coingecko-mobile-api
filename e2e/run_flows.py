@@ -10,7 +10,7 @@ import uvloop
 
 def run_cg(*arguments: str) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
-        ["uv", "run", "--directory", str(Path(__file__).resolve().parents[1] / "backend"), "cg", *arguments],
+        ["uv", "run", "--directory", str(Path(__file__).resolve().parents[1]), "cg", *arguments],
         capture_output=True,
         text=True,
         timeout=120,

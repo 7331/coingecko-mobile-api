@@ -20,7 +20,7 @@ package = false
 exclude-newer = "7 days"
 
 [tool.uv.sources]
-coingecko-mobile-api = { path = "../backend", editable = true }
+coingecko-mobile-api = { path = "..", editable = true }
 
 [tool.ruff]
 line-length = 120
