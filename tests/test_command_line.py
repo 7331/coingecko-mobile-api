@@ -66,6 +66,23 @@ class CommandLineTest(TestCase):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertNotIn("private-value", result.stderr)
 
+    def test_a_chart_without_matplotlib_says_what_to_install_before_any_request(self) -> None:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys; sys.modules['matplotlib'] = None; import coingecko_mobile_api.cli as cli; cli.run_command_line()",
+                "chart",
+                "btc",
+            ],
+            env={"COINGECKO_API_BASE_URL": "http://127.0.0.1:1"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("coingecko-mobile-api[charts]", result.stderr)
+
     def test_nonzero_prices_keep_significant_digits(self) -> None:
         self.assertEqual(format_number(None), "-")
         self.assertEqual(format_number(0.0), "0")

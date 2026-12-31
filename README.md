@@ -13,8 +13,10 @@ Built for quick price lookups and as a library for bots. Requires Python 3.15+. 
 ## Command line
 
 ```
-uv tool install git+https://github.com/7331/coingecko-mobile-api
+uv tool install "coingecko-mobile-api[charts] @ git+https://github.com/7331/coingecko-mobile-api"
 ```
+
+Without `[charts]` everything works except drawing the picture of `cg chart`: matplotlib stays out.
 
 ```
 cg btc                             # price for BTC / bitcoin / any fuzzy query
@@ -38,6 +40,9 @@ Every command takes `--json`. From a checkout, run `uv sync` once and put `uv ru
 ```
 uv add git+https://github.com/7331/coingecko-mobile-api
 ```
+
+`CandlestickChart` needs matplotlib, which comes with the `charts` extra:
+`uv add "coingecko-mobile-api[charts] @ git+https://github.com/7331/coingecko-mobile-api"`.
 
 The package used to live in `backend/`. If your `pyproject.toml` still has `subdirectory = "backend"`, it works for as long
 as your lock file stays on an old commit. To update, remove `subdirectory` and run
@@ -110,7 +115,7 @@ Click a method for an example of what it returns. Arguments with a default are l
 
 ### `CandlestickChart(candles, coin_name, days_label, vs_currency)`
 
-Needs at least one candle.
+Needs at least one candle, and the `charts` extra.
 
 | Method | Returns | What it is |
 |---|---|---|

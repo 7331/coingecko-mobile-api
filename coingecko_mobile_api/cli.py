@@ -1,6 +1,7 @@
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from datetime import UTC, datetime
+from importlib.util import find_spec
 import sys
 from typing import Annotated, Final, NoReturn
 
@@ -325,6 +326,8 @@ def run_chart_command(
     ] = None,
     as_json: JSONOption = False,
 ) -> None:
+    if not as_json and find_spec("matplotlib") is None:
+        stop("Drawing a chart needs the charts extra: install coingecko-mobile-api[charts], or add --json", exit_code=1)
     coin, candles = run_coin_operation(
         query,
         operation=lambda client, coin: client.fetch_candles(coin_id=coin.id, vs_currency=vs_currency, days=days),
