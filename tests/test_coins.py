@@ -3,53 +3,38 @@ from tempfile import TemporaryDirectory
 from typing import override
 from unittest import IsolatedAsyncioTestCase
 
-import httpx
+import httpx2
 from pydantic import ValidationError
 from pydantic_core import to_json
 
 from coingecko_mobile_api.cli import load_top_coins
-from coingecko_mobile_api.client import BASE_URL, CoinGeckoClient
+from coingecko_mobile_api.client import CoinGeckoClient
 from coingecko_mobile_api.coins.candlestick_chart import CandlestickChart
 from coingecko_mobile_api.coins.service import CoinService
 from coingecko_mobile_api.configuration import CommandLineSettings
 from coingecko_mobile_api.enums import ChartDays, TokenomicsDuration
 from coingecko_mobile_api.models import Coin, CoinLite, CoinLiteMarketData, CoinMarketData, DeveloperData
 
-EMPTY_SEARCH = {"coins": [], "rwas": [], "nftContracts": [], "markets": [], "categories": []}
-TAC_SEARCH = {**EMPTY_SEARCH, "coins": [{"id": "tac", "symbol": "TAC", "name": "TAC", "thumb": "", "data": {}}]}
-ARTICLE = {"authors": "", "news_site": "Site", "updated_at": "2026-12-28", "crawled_at": "2026-12-28"}
-FEED_ARTICLE = {
-    "id": 1,
-    "title": "Markets today",
-    "description": "",
-    "locale": "en",
-    "author": "",
-    "url": "https://example.org/tagged",
-    "crawled_at": 1,
-    "created_at": 1,
-    "updated_at": 1,
-    "news_site": "Site",
-    "thumb_2x": None,
-    "coins": [{"id": "tac", "crypto_symbol": "TAC", "image": ""}],
-}
-
 
 class CoinsTest(IsolatedAsyncioTestCase):
     """Hand-built CoinGecko replies, so no test needs the network."""
 
-    def answer(self, request: httpx.Request) -> httpx.Response:
+    def answer(self, request: httpx2.Request) -> httpx2.Response:
         self.requested_paths.append(request.url.path)
         status, reply = self.replies[request.url.path]
-        return httpx.Response(status, content=to_json(reply))
+        return httpx2.Response(status, content=to_json(reply))
 
     @override
     async def asyncSetUp(self) -> None:
         self.requested_paths: list[str] = []
+        self.empty_search = {"coins": [], "rwas": [], "nftContracts": [], "markets": [], "categories": []}
         self.replies: dict[str, tuple[int, object]] = {
-            "/api/mobile/search": (200, EMPTY_SEARCH),
+            "/api/mobile/search": (200, self.empty_search),
             "/api/v3/coins/markets": (200, []),
         }
-        http_client = httpx.AsyncClient(base_url=BASE_URL, transport=httpx.MockTransport(self.answer))
+        http_client = httpx2.AsyncClient(
+            base_url="https://coingecko.example", transport=httpx2.MockTransport(self.answer)
+        )
         self.addAsyncCleanup(http_client.aclose)
         self.client = CoinGeckoClient(http_client)
         self.top_coins = [
@@ -147,7 +132,10 @@ class CoinsTest(IsolatedAsyncioTestCase):
         self.assertEqual(summary.current_price, 0)
 
     async def test_an_exact_search_hit_beats_a_similar_top_coin(self) -> None:
-        self.replies["/api/mobile/search"] = (200, TAC_SEARCH)
+        self.replies["/api/mobile/search"] = (
+            200,
+            {**self.empty_search, "coins": [{"id": "tac", "symbol": "TAC", "name": "TAC", "thumb": "", "data": {}}]},
+        )
         self.assertEqual(await self.find_coin_id("tac"), "tac")
 
     async def test_a_typo_finds_the_top_coin(self) -> None:
@@ -159,11 +147,12 @@ class CoinsTest(IsolatedAsyncioTestCase):
 
     async def test_a_failed_request_raises_and_is_sent_once(self) -> None:
         self.replies["/api/mobile/search"] = (429, {})
-        with self.assertRaises(httpx.HTTPStatusError):
+        with self.assertRaises(httpx2.HTTPStatusError):
             await self.find_coin_id("tac")
         self.assertEqual(self.requested_paths, ["/api/mobile/search"])
 
     async def test_news_keeps_only_the_articles_about_the_coin(self) -> None:
+        article = {"authors": "", "news_site": "Site", "updated_at": "2026-12-28", "crawled_at": "2026-12-28"}
         titles_by_url = {
             "https://example.org/tagged": "Markets today",
             "https://example.org/named": "TAC rises",
@@ -171,9 +160,23 @@ class CoinsTest(IsolatedAsyncioTestCase):
         }
         self.replies["/api/v3/news/tac"] = (
             200,
-            [{**ARTICLE, "url": url, "title": title} for url, title in titles_by_url.items()],
+            [{**article, "url": url, "title": title} for url, title in titles_by_url.items()],
         )
-        self.replies["/api/v3/news"] = (200, {"data": [FEED_ARTICLE], "count": 1, "page": 1})
+        feed_article = {
+            "id": 1,
+            "title": "Markets today",
+            "description": "",
+            "locale": "en",
+            "author": "",
+            "url": "https://example.org/tagged",
+            "crawled_at": 1,
+            "created_at": 1,
+            "updated_at": 1,
+            "news_site": "Site",
+            "thumb_2x": None,
+            "coins": [{"id": "tac", "crypto_symbol": "TAC", "image": ""}],
+        }
+        self.replies["/api/v3/news"] = (200, {"data": [feed_article], "count": 1, "page": 1})
         articles = await CoinService(self.client).fetch_news(Coin(id="tac", symbol="tac", name="TAC"))
         self.assertEqual(
             [article.url for article in articles], ["https://example.org/tagged", "https://example.org/named"]

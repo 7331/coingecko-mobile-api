@@ -2,19 +2,19 @@ from enum import StrEnum
 
 
 class CoinsOrder(StrEnum):
-    MARKET_CAP_DESC = "market_cap_desc"
-    MARKET_CAP_ASC = "market_cap_asc"
-    H24_CHANGE_DESC = "h24_change_desc"
-    H24_CHANGE_ASC = "h24_change_asc"
-    VOLUME_DESC = "volume_desc"
-    RECENTLY_ADDED_DESC = "recently_added_desc"
+    MARKET_CAP_DESCENDING = "market_cap_desc"
+    MARKET_CAP_ASCENDING = "market_cap_asc"
+    H24_CHANGE_DESCENDING = "h24_change_desc"
+    H24_CHANGE_ASCENDING = "h24_change_asc"
+    VOLUME_DESCENDING = "volume_desc"
+    RECENTLY_ADDED_DESCENDING = "recently_added_desc"
 
 
 class CoinTickersOrder(StrEnum):
-    TRUST_SCORE_DESC = "trust_score_desc"
-    TRUST_SCORE_ASC = "trust_score_asc"
-    VOLUME_DESC = "volume_desc"
-    VOLUME_ASC = "volume_asc"
+    TRUST_SCORE_DESCENDING = "trust_score_desc"
+    TRUST_SCORE_ASCENDING = "trust_score_asc"
+    VOLUME_DESCENDING = "volume_desc"
+    VOLUME_ASCENDING = "volume_asc"
 
 
 class TickersType(StrEnum):

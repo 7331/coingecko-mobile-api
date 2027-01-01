@@ -1,10 +1,10 @@
 [project]
 name = "coingecko-mobile-api"
-version = "0.2.0"
+version = "0.3.0"
 description = "CoinGecko mobile API client: pydantic one-to-one models and a Typer CLI"
 requires-python = ">=3.15,<3.16"
 dependencies = [
-    "httpx>=0.28.0",
+    "httpx2>=2.18.2",
     "pydantic>=2.14.0",
     "pydantic-core>=2.50.5",
     "pydantic-settings>=2.15.0",
@@ -85,8 +85,9 @@ extend-immutable-calls = ["typer.Option", "typer.Argument"]
 "dataclasses".msg = "Value objects are pydantic models, not dataclasses."
 "typing.NamedTuple".msg = "Grouped values are pydantic models, not NamedTuple bundles."
 "collections.namedtuple".msg = "Grouped values are pydantic models, not namedtuple bundles."
-"requests".msg = "httpx is the one HTTP client."
-"aiohttp".msg = "httpx is the one HTTP client."
+"httpx".msg = "Use httpx2."
+"requests".msg = "Use httpx2."
+"aiohttp".msg = "Use httpx2."
 "asyncio.gather".msg = "Use asyncio.TaskGroup: gather does not cancel siblings when one raises."
 "asyncio.wait_for".msg = "Use `async with asyncio.timeout(seconds):`."
 "functools.wraps".msg = "No hand-made decorators: write the wrapped behaviour as a plain call."
@@ -100,11 +101,14 @@ extend-immutable-calls = ["typer.Option", "typer.Argument"]
 "uvloop.install".msg = "Event-loop policies are deprecated since 3.14; start the loop with uvloop.run(main())."
 "asyncio.to_thread".msg = "Run blocking work on its own named executor, not the default one."
 "unittest.mock.patch".msg = "Hand a fake in through a constructor keyword; nothing is patched."
-"respx".msg = "Fake an HTTP API with httpx.MockTransport."
-"pytest_httpx".msg = "Fake an HTTP API with httpx.MockTransport."
+"respx".msg = "Fake an HTTP API with httpx2.MockTransport."
+"pytest_httpx".msg = "Fake an HTTP API with httpx2.MockTransport."
 
 [tool.ruff.lint.per-file-ignores]
+# The tests run `cg`, Ruff and ty as their users do, with arguments written in the tests.
 "tests/*" = ["PT009", "PT027", "S603"]
+# A script started by its path that runs `uv` and prints its report.
+"e2e/*" = ["INP001", "T201", "S603", "S607"]
 
 [tool.ruff.format]
 quote-style = "double"

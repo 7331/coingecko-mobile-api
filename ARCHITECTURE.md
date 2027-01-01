@@ -54,8 +54,8 @@ flowchart TD
 
 ## The library
 
-- `client.py`: `open_http_client()` returns the `httpx.AsyncClient`, and `CoinGeckoClient` has one method per endpoint.
-  A failed request raises `httpx.HTTPError` and is not sent again.
+- `client.py`: `open_http_client()` returns the `httpx2.AsyncClient`, and `CoinGeckoClient` has one method per endpoint.
+  A failed request raises `httpx2.HTTPError` and is not sent again.
 - `models.py`: a reply that only wraps one value (`data`, `rates`) comes back as that value.
 - `coins/service.py`: `CoinService` finds the coin you mean, sums up a coin's price in one currency and keeps only the
   news about the coin.
@@ -114,7 +114,7 @@ Run these from the repository root.
 | `uvx prek run --all-files --stage pre-push` | Everything the hooks check: format, lint, types, tests, imports, dependencies, secrets |
 | `uv run python -m unittest discover -s tests -t .` | The tests, without the network |
 | `uv run --python 3.15 python ~/.agents/skills/python-house-style/scripts/check.py . --full` | The house style, by hand. It is on the owner's machine and not in the hooks |
-| `uv run --project e2e python e2e/run_flows.py` | The real `cg` and library against the live API |
+| `uv run python e2e/run_flows.py` | The real `cg` and library against the live API |
 
 After changing a model or a method, update its example in `docs/responses.md`: `test_documentation.py` fails until they
 match.

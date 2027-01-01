@@ -1,6 +1,6 @@
-from typing import Final, Literal
+from typing import Literal
 
-import httpx
+import httpx2
 from pydantic import AliasPath, TypeAdapter
 from pydantic_core import from_json
 
@@ -33,14 +33,11 @@ from coingecko_mobile_api.models import (
     TokenomicsSeries,
 )
 
-BASE_URL: Final = "https://mobile-api.coingecko.com"
-REQUEST_TIMEOUT_SECONDS: Final = 15.0
-
 
 def open_http_client(
-    *, base_url: str = BASE_URL, timeout_seconds: float = REQUEST_TIMEOUT_SECONDS
-) -> httpx.AsyncClient:
-    return httpx.AsyncClient(
+    *, base_url: str = "https://mobile-api.coingecko.com", timeout_seconds: float = 15
+) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(
         base_url=base_url,
         headers={
             "User-Agent": "CoinGecko/3.29.1.437 CFNetwork/1331.0.7 Darwin/21.4.0 (iPad iPadOS/15.4)",
@@ -52,9 +49,9 @@ def open_http_client(
 
 
 class CoinGeckoClient:
-    """One method per CoinGecko endpoint. A failed request raises ``httpx.HTTPError`` and is not sent again."""
+    """One method per CoinGecko endpoint. A failed request raises ``httpx2.HTTPError`` and is not sent again."""
 
-    def __init__(self, http_client: httpx.AsyncClient) -> None:
+    def __init__(self, http_client: httpx2.AsyncClient) -> None:
         self.http_client = http_client
 
     async def fetch_reply(self, path: str, **query: str | float | None) -> bytes:
@@ -71,7 +68,7 @@ class CoinGeckoClient:
         page: int = 1,
         per_page: int = 50,
         locale: str = "en",
-        order: CoinsOrder = CoinsOrder.MARKET_CAP_DESC,
+        order: CoinsOrder = CoinsOrder.MARKET_CAP_DESCENDING,
         multiple_currencies: bool = False,
     ) -> list[CoinLite]:
         reply = await self.fetch_reply(
@@ -182,7 +179,7 @@ class CoinGeckoClient:
         coin_id: str,
         exchanges_ids: str = "",
         include_exchange_logo: bool = True,
-        order: CoinTickersOrder = CoinTickersOrder.TRUST_SCORE_DESC,
+        order: CoinTickersOrder = CoinTickersOrder.TRUST_SCORE_DESCENDING,
         page: int = 1,
         tickers_type: TickersType = TickersType.SPOT,
     ) -> CoinTickers:
