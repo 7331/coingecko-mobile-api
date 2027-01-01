@@ -108,7 +108,7 @@ class CoinMarketData(CoinGeckoModel):
     sparkline_7d: dict[str, list[float]] | None = None
 
 
-class CoinLinksRepos(CoinGeckoModel):
+class CoinLinksRepositories(CoinGeckoModel):
     github: list[str]
     bitbucket: list[str]
 
@@ -126,7 +126,7 @@ class CoinLinks(CoinGeckoModel):
     bitcointalk_thread_identifier: int | None = None
     telegram_channel_identifier: str | None = None
     subreddit_url: str | None = None
-    repos_url: CoinLinksRepos
+    repository_urls: CoinLinksRepositories = Field(alias="repos_url")
 
 
 class CommunityData(CoinGeckoModel):
@@ -159,7 +159,7 @@ class DeveloperData(CoinGeckoModel):
 class ICOData(CoinGeckoModel):
     ico_start_date: str | None = None
     ico_end_date: str | None = None
-    short_desc: str | None = None
+    short_description: str | None = Field(default=None, alias="short_desc")
     description: str | None = None
     links: dict[str, str] | None = None
     softcap_currency: str | None = None

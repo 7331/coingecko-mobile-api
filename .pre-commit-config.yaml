@@ -12,22 +12,22 @@ repos:
         always_run: true
       - id: package-format
         name: ruff format --check (package)
-        entry: uv run ruff format --check coingecko_mobile_api tests
+        entry: uv run ruff format --check coingecko_mobile_api tests e2e
         language: system
         pass_filenames: false
-        files: ^(coingecko_mobile_api/|tests/|pyproject\.toml$|uv\.lock$|\.python-version$)
+        files: ^(coingecko_mobile_api/|tests/|e2e/|pyproject\.toml$|uv\.lock$|\.python-version$)
       - id: package-lint
         name: ruff check (package)
-        entry: uv run ruff check coingecko_mobile_api tests
+        entry: uv run ruff check coingecko_mobile_api tests e2e
         language: system
         pass_filenames: false
-        files: ^(coingecko_mobile_api/|tests/|pyproject\.toml$|uv\.lock$|\.python-version$)
+        files: ^(coingecko_mobile_api/|tests/|e2e/|pyproject\.toml$|uv\.lock$|\.python-version$)
       - id: package-types
         name: ty check (package)
-        entry: uv run ty check coingecko_mobile_api tests
+        entry: uv run ty check coingecko_mobile_api tests e2e
         language: system
         pass_filenames: false
-        files: ^(coingecko_mobile_api/|tests/|pyproject\.toml$|uv\.lock$|\.python-version$)
+        files: ^(coingecko_mobile_api/|tests/|e2e/|pyproject\.toml$|uv\.lock$|\.python-version$)
       - id: package-tests
         name: unittest (package)
         entry: uv run python -m unittest discover -s tests -t .
@@ -39,13 +39,13 @@ repos:
         entry: uv run lint-imports
         language: system
         pass_filenames: false
-        files: ^(coingecko_mobile_api/|tests/|pyproject\.toml$|uv\.lock$|\.python-version$)
+        files: ^(coingecko_mobile_api/|tests/|e2e/|pyproject\.toml$|uv\.lock$|\.python-version$)
       - id: package-dependencies
         name: deptry
         entry: uv run deptry .
         language: system
         pass_filenames: false
-        files: ^(coingecko_mobile_api/|tests/|pyproject\.toml$|uv\.lock$|\.python-version$)
+        files: ^(coingecko_mobile_api/|tests/|e2e/|pyproject\.toml$|uv\.lock$|\.python-version$)
       - id: package-audit
         name: uv audit (package, known vulnerabilities)
         # Every pillow release has this ImageMath crash, which nothing here calls. It counts again once a fix is out.
@@ -54,30 +54,6 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push, manual]
-      - id: e2e-sync
-        name: e2e dependencies (locked)
-        entry: uv sync --locked --quiet --project e2e
-        language: system
-        pass_filenames: false
-        files: ^e2e/
-      - id: e2e-format
-        name: ruff format --check (e2e)
-        entry: uv run --directory e2e ruff format --check .
-        language: system
-        pass_filenames: false
-        files: ^e2e/
-      - id: e2e-lint
-        name: ruff check (e2e)
-        entry: uv run --directory e2e ruff check .
-        language: system
-        pass_filenames: false
-        files: ^e2e/
-      - id: e2e-types
-        name: ty check (e2e)
-        entry: uv run --directory e2e ty check .
-        language: system
-        pass_filenames: false
-        files: ^e2e/
       - id: gitleaks
         name: gitleaks (git history)
         entry: gitleaks git --redact --verbose --no-banner

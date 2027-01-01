@@ -2,10 +2,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from coingecko_mobile_api.client import CoinGeckoClient, open_http_client
-from coingecko_mobile_api.enums import TokenomicsDuration
 from pydantic_core import from_json
 import uvloop
+
+from coingecko_mobile_api.client import CoinGeckoClient, open_http_client
+from coingecko_mobile_api.enums import TokenomicsDuration
 
 
 def run_cg(*arguments: str) -> subprocess.CompletedProcess[str]:

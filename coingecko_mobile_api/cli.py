@@ -1,5 +1,4 @@
 from collections.abc import Awaitable, Callable
-from contextlib import suppress
 from datetime import UTC, datetime
 from importlib.util import find_spec
 import sys
@@ -8,7 +7,7 @@ from typing import Annotated, Final, NoReturn
 from rich.console import Console
 import typer
 from typer.main import get_group
-lazy import httpx
+lazy import httpx2
 lazy from pydantic import TypeAdapter, ValidationError
 lazy from pydantic_core import to_json
 lazy from rich.table import Table
@@ -20,22 +19,6 @@ lazy from coingecko_mobile_api.coins.candlestick_chart import CandlestickChart
 lazy from coingecko_mobile_api.coins.service import CoinService
 lazy from coingecko_mobile_api.configuration import CommandLineSettings
 lazy from coingecko_mobile_api.models import Coin, CoinLite, CoinMarketData, MobileCoinDetail
-
-CURRENCY_SYMBOLS: Final = {"usd": "$", "eur": "€", "gbp": "£", "jpy": "¥", "btc": "₿", "eth": "Ξ"}
-NUMBER_SUFFIXES: Final = ((1_000_000_000_000, "T"), (1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K"))
-LARGEST_COINS_CATEGORY_ID: Final = "300"
-TICKERS_SHOWN: Final = 30
-UNKNOWN_COIN_EXIT_CODE: Final = 3
-CHART_LABELS: Final = {
-    ChartDays.DAYS_1: "24H",
-    ChartDays.DAYS_7: "7D",
-    ChartDays.DAYS_14: "14D",
-    ChartDays.DAYS_30: "30D",
-    ChartDays.DAYS_90: "90D",
-    ChartDays.DAYS_180: "180D",
-    ChartDays.DAYS_365: "1Y",
-    ChartDays.MAXIMUM: "MAX",
-}
 
 QueryArgument = Annotated[
     str, typer.Argument(help="Coin id, symbol or name, exact or fuzzy, for example bitcoin, BTC or bitcvoin")
@@ -60,8 +43,8 @@ def read_settings() -> CommandLineSettings:
         fields = ", ".join(f"COINGECKO_{str(issue['loc'][0]).upper()}" for issue in error.errors(include_input=False))
         stop(f"Invalid settings: {fields}", exit_code=2)
     try:
-        url = httpx.URL(settings.api_base_url)
-    except httpx.InvalidURL:
+        url = httpx2.URL(settings.api_base_url)
+    except httpx2.InvalidURL:
         stop("Invalid COINGECKO_API_BASE_URL", exit_code=2)
     if url.scheme not in {"http", "https"} or not url.host or any(char.isspace() for char in settings.api_base_url):
         stop("COINGECKO_API_BASE_URL needs an HTTP or HTTPS address with a host", exit_code=2)
@@ -85,9 +68,9 @@ def run_operation[Result](
 
     try:
         return uvloop.run(run_with_client())
-    except httpx.HTTPStatusError as error:
+    except httpx2.HTTPStatusError as error:
         stop(f"CoinGecko answered HTTP {error.response.status_code}", exit_code=2)
-    except httpx.HTTPError as error:
+    except httpx2.HTTPError as error:
         stop(f"Network error: {type(error).__name__}", exit_code=1)
     except OSError as error:
         stop(f"Cannot use the coin cache: {error.strerror}", exit_code=1)
@@ -96,6 +79,7 @@ def run_operation[Result](
 
 
 def stop(message: str, *, exit_code: int) -> NoReturn:
+    """1: the network or this computer. 2: the settings, the input or CoinGecko's reply. 3: nothing was found."""
     typer.secho(message, err=True, fg=typer.colors.RED)
     raise typer.Exit(exit_code)
 
@@ -114,7 +98,7 @@ def print_table(*, title: str, columns: list[str], rows: list[list[str]]) -> Non
 def format_number(value: float | None) -> str:
     if value is None:
         return "-"
-    for threshold, suffix in NUMBER_SUFFIXES:
+    for threshold, suffix in ((1_000_000_000_000, "T"), (1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")):
         if abs(value) >= threshold:
             return f"{value / threshold:,.2f}{suffix}"
     if abs(value) >= 1:
@@ -125,7 +109,8 @@ def format_number(value: float | None) -> str:
 def format_money(value: float | None, *, currency: str) -> str:
     if value is None:
         return "-"
-    if symbol := CURRENCY_SYMBOLS.get(currency.lower()):
+    symbols = {"usd": "$", "eur": "€", "gbp": "£", "jpy": "¥", "btc": "₿", "eth": "Ξ"}
+    if symbol := symbols.get(currency.lower()):
         return f"{symbol}{format_number(value)}"
     return f"{format_number(value)} {currency.upper()}"
 
@@ -150,13 +135,20 @@ def shorten_text(text: str, *, maximum_length: int = 90) -> str:
 async def load_top_coins(client: CoinGeckoClient, *, settings: CommandLineSettings) -> list[CoinLite]:
     """The largest coins, kept in a file for an hour so most lookups need no extra request. A damaged file is replaced."""
     path = settings.lookup_cache_directory.expanduser() / "top_coins.json"
-    with suppress(FileNotFoundError, ValueError):
-        if 0 <= datetime.now(UTC).timestamp() - path.stat().st_mtime < settings.lookup_cache_maximum_age_seconds:
+    if (
+        path.is_file()
+        and 0 <= datetime.now(UTC).timestamp() - path.stat().st_mtime < settings.lookup_cache_maximum_age_seconds
+    ):
+        try:
             cached = TypeAdapter(list[CoinLite]).validate_json(path.read_bytes())
+        except ValidationError:
+            typer.echo("The saved list of coins is damaged, so it is fetched again", err=True)
+        else:
             if len(cached) >= settings.lookup_index_size:
                 return cached[: settings.lookup_index_size]
+    # CoinGecko's own id of the category with the largest coins.
     top_coins = await client.fetch_market_coins(
-        vs_currency="usd", category_id=LARGEST_COINS_CATEGORY_ID, per_page=settings.lookup_index_size
+        vs_currency="usd", category_id="300", per_page=settings.lookup_index_size
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(to_json(top_coins))
@@ -167,14 +159,14 @@ def run_coin_operation[Result](
     query: str, *, operation: Callable[[CoinGeckoClient, Coin], Awaitable[Result]]
 ) -> tuple[Coin, Result]:
     if not query.strip():
-        stop("Enter a coin id, symbol or name", exit_code=UNKNOWN_COIN_EXIT_CODE)
+        stop("Enter a coin id, symbol or name", exit_code=3)
 
     settings = read_settings()
 
     async def find_coin_first(client: CoinGeckoClient) -> tuple[Coin, Result]:
         top_coins = await load_top_coins(client, settings=settings)
         if (coin := await CoinService(client).find_coin(query, top_coins=top_coins)) is None:
-            stop(f"no coin matches {query!r}", exit_code=UNKNOWN_COIN_EXIT_CODE)
+            stop(f"no coin matches {query!r}", exit_code=3)
         return coin, await operation(client, coin)
 
     return run_operation(find_coin_first, settings=settings)
@@ -194,7 +186,7 @@ def run_price_command(
         query, operation=lambda client, coin: CoinService(client).fetch_price_summary(coin, vs_currency=vs_currency)
     )
     if price is None:
-        stop(f"CoinGecko has no {coin.id} price in {vs_currency}", exit_code=UNKNOWN_COIN_EXIT_CODE)
+        stop(f"CoinGecko has no {coin.id} price in {vs_currency}", exit_code=3)
     if as_json:
         print_json(price)
         return
@@ -222,10 +214,12 @@ def run_price_command(
 def run_coins_command(
     *,
     vs_currency: CurrencyOption = "usd",
-    category_id: Annotated[str, typer.Option("--category")] = LARGEST_COINS_CATEGORY_ID,
+    category_id: Annotated[
+        str, typer.Option("--category", help="CoinGecko's category id; 300 is the largest coins")
+    ] = "300",
     page: PageOption = 1,
     per_page: Annotated[int, typer.Option("--per-page", min=1, max=300)] = 25,
-    order: Annotated[CoinsOrder, typer.Option("--order")] = CoinsOrder.MARKET_CAP_DESC,
+    order: Annotated[CoinsOrder, typer.Option("--order")] = CoinsOrder.MARKET_CAP_DESCENDING,
     as_json: JSONOption = False,
 ) -> None:
     coins = run_operation(
@@ -336,12 +330,13 @@ def run_chart_command(
         print_json(candles)
         return
     if not candles:
-        stop(f"CoinGecko has no {coin.id} prices for this chart", exit_code=UNKNOWN_COIN_EXIT_CODE)
+        stop(f"CoinGecko has no {coin.id} prices for this chart", exit_code=3)
     print_guess(coin, query=query)
     image_path = output_path or f"{coin.id}-{days}.png"
-    CandlestickChart(candles, coin_name=coin.name, days_label=CHART_LABELS[days], vs_currency=vs_currency).save(
-        image_path
-    )
+    days_labels = {ChartDays.DAYS_1: "24H", ChartDays.DAYS_365: "1Y", ChartDays.MAXIMUM: "MAX"}
+    CandlestickChart(
+        candles, coin_name=coin.name, days_label=days_labels.get(days, f"{days}D"), vs_currency=vs_currency
+    ).save(image_path)
     console.print(f"[bold]{len(candles)} candles[/] -> {image_path}")
 
 
@@ -350,7 +345,7 @@ def run_markets_command(
     *,
     query: QueryArgument,
     exchanges_ids: Annotated[str, typer.Option("--exchanges")] = "",
-    order: Annotated[CoinTickersOrder, typer.Option("--order")] = CoinTickersOrder.TRUST_SCORE_DESC,
+    order: Annotated[CoinTickersOrder, typer.Option("--order")] = CoinTickersOrder.TRUST_SCORE_DESCENDING,
     page: PageOption = 1,
     tickers_type: Annotated[TickersType, typer.Option("--type")] = TickersType.SPOT,
     as_json: JSONOption = False,
@@ -365,8 +360,9 @@ def run_markets_command(
         print_json(listed)
         return
     print_guess(coin, query=query)
+    shown_tickers = listed.tickers[:30]
     print_table(
-        title=f"{listed.name} markets · {len(listed.tickers)} tickers (top {TICKERS_SHOWN} shown)",
+        title=f"{listed.name} markets · {len(listed.tickers)} tickers (top {len(shown_tickers)} shown)",
         columns=["Pair", "Exchange", "Price", "24h volume", "Spread", "Trust", "Flags"],
         rows=[
             [
@@ -378,7 +374,7 @@ def run_markets_command(
                 ticker.trust_score or ("-" if ticker.trust_rank is None else str(ticker.trust_rank)),
                 "anomaly" if ticker.is_anomaly else "stale" if ticker.is_stale else "",
             ]
-            for ticker in listed.tickers[:TICKERS_SHOWN]
+            for ticker in shown_tickers
         ],
     )
 
@@ -429,7 +425,7 @@ def run_global_command(
     market_cap = market.total_market_cap.get(currency)
     volume = market.total_volume.get(currency)
     if market_cap is None and volume is None:
-        stop(f"CoinGecko has no global totals in {currency}", exit_code=UNKNOWN_COIN_EXIT_CODE)
+        stop(f"CoinGecko has no global totals in {currency}", exit_code=3)
     console.print(
         f"[bold]Global market[/] · {market.active_cryptocurrencies:,} coins · {market.markets:,} exchanges · "
         f"fear & greed {market.fear_and_greed_index.value} ({market.fear_and_greed_index.sentiment})"

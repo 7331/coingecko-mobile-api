@@ -71,14 +71,14 @@ async def main() -> None:
 uvloop.run(main())
 ```
 
-A failed request raises `httpx.HTTPError` and is not sent again: your application decides about retries. A coin or a price
+A failed request raises `httpx2.HTTPError` and is not sent again: your application decides about retries. A coin or a price
 that doesn't exist is `None`. Keep `top_coins` for as long as you like; the library stores nothing.
 
 ## Every method
 
 Click a method for an example of what it returns. Arguments with a default are left out here.
 
-`open_http_client()` returns the `httpx.AsyncClient` that `CoinGeckoClient` needs.
+`open_http_client()` returns the `httpx2.AsyncClient` that `CoinGeckoClient` needs.
 
 ### `CoinGeckoClient(http_client)`
 
